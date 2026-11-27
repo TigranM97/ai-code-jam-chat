@@ -25,6 +25,14 @@
 | Testing        | Vitest + supertest integration tests against real Postgres; Playwright E2E for main flows                                                                                                                                       |
 | XMPP           | Stretch only (Phase 5); start only if Phases 0–4 are done                                                                                                                                                                       |
 
+## Assumptions (spec is silent — our call, change if needed)
+
+- **"Keep me signed in" unchecked** → browser-session cookie (logged out when the browser closes). Checked → 30-day cookie. (§3.5 "persist across close/reopen" applies when checked.)
+- **Deleted account** → in rooms they didn't own, their messages stay, shown as "Deleted user"; their DMs stay visible read-only to the other participant.
+- **Image > 3 MB** is rejected (not silently downgraded to a file). Image = `image/*` MIME type.
+- **Reply to a deleted message** shows a "message deleted" placeholder in the quote.
+- **Only own messages can be edited**; admins can delete but not edit others' messages.
+
 ## Current status
 
 Phase 0 in progress. **Next task: 0.2**
@@ -42,24 +50,24 @@ Phase 0 in progress. **Next task: 0.2**
 
 - [ ] 1.1 Register (email, unique username, password) / sign in / sign out (current session only) §2.1
 - [ ] 1.2 Persistent login + "Keep me signed in"; auth middleware for HTTP and Socket.IO
-- [ ] 1.3 Socket.IO connection with cookie auth; one global chat for all logged-in users
-- [ ] 1.4 Message persistence + delivery to offline users on reconnect
+- [ ] 1.3 Socket.IO connection with cookie auth; one global chat for all logged-in users (implemented as a seeded public room `general`, so it is reused in Phase 2, not thrown away)
+- [ ] 1.4 Schema `chats` + `messages` (final shape: chat_id, author_id, text, reply_to_id, edited_at, bigint id); message persistence + server-side send queue/fan-out; offline users get missed messages from history on reconnect
 - [ ] 1.5 Presence: multi-tab activity tracking, online/AFK/offline, <2s propagation §2.2
 - [ ] 1.6 Tests: auth flows, presence state machine (unit); E2E: register → login → send message
 
 ## Phase 2 — Core functionality (Fri → Mon) — Appendix A Stage 2
 
-- [ ] 2.1 Schema: chats, chat_members (role owner/admin/member), room_bans, invitations, messages
-- [ ] 2.2 Create room (unique name, description, public/private); public catalog with search + member count §2.4.3
-- [ ] 2.3 Join/leave (owner cannot leave); private rooms by invitation only §2.4.4–2.4.5, §2.4.9
-- [ ] 2.4 Admin/owner permissions: delete messages, remove (= ban) member, ban/unban, banned list with "banned by", make/remove admin, delete room §2.4.7–2.4.8
-- [ ] 2.5 Friends: request by username / from room member list (optional text), accept/decline, remove §2.3
-- [ ] 2.6 User-to-user ban: blocks contact, freezes DM history read-only, ends friendship §2.3.5–2.3.6
+- [ ] 2.1 Schema: room fields on chats (name unique, description, visibility, owner), chat_members (role owner/admin/member, last_read_message_id), room_bans (banned_by, created_at), room_invitations, friend_requests, friendships, user_bans
+- [ ] 2.2 Create room (unique name, description, public/private); edit room settings (name/description/visibility); public catalog with search + member count §2.4.2–2.4.3
+- [ ] 2.3 Join/leave (owner cannot leave); private rooms by invitation only: invite by username, invitee sees pending invitations and accepts/declines §2.4.4–2.4.5, §2.4.9
+- [ ] 2.4 Admin/owner permissions: delete messages, remove (= ban) member, ban/unban, banned list with "banned by" + date, make/remove admin (owner can't lose admin), delete room. Losing access takes effect **live**: user's sockets leave the chat channel and their UI drops the room §2.4.7–2.4.8
+- [ ] 2.5 Friends: request by username / from room member list (optional text), incoming/outgoing request lists, accept/decline, remove §2.3.1–2.3.4
+- [ ] 2.6 User-to-user ban: blocks all contact (incl. friend requests), freezes DM history read-only, ends friendship §2.3.5–2.3.6
 - [ ] 2.7 Personal dialogs (DMs) on the same chat model, only between friends with no ban
-- [ ] 2.8 Messages: multiline, emoji, 3 KB limit, reply/quote, edit ("edited" mark), delete (author/admin) §2.5
+- [ ] 2.8 Messages: multiline, emoji (picker button), 3 KB limit measured in UTF-8 bytes and enforced server-side, reply/quote, edit ("edited" mark), delete (author; admin in rooms); edits/deletes broadcast live §2.5
 - [ ] 2.9 Infinite scroll history (cursor pagination), usable with 10k+ messages
-- [ ] 2.10 Unread indicators for rooms and contacts; cleared on open §2.7
-- [ ] 2.11 Main UI: top menu, right sidebar (rooms accordion + contacts), center chat, members with status, smart autoscroll §4
+- [ ] 2.10 Unread indicators for rooms and contacts; cleared on open, and stay cleared while the chat is open §2.7
+- [ ] 2.11 Main UI: top menu (Public Rooms catalog | Private Rooms | Contacts | Sessions | Profile ▼ | Sign out), right sidebar (search, rooms accordion + contacts, Create room), center chat, members with status, smart autoscroll §4, Appendix B
 - [ ] 2.12 Admin UI: "Manage room" modal with tabs Members / Admins / Banned / Invitations / Settings §4.5
 - [ ] 2.13 Tests: permission matrix (owner/admin/member/banned), ban & access rules, DM rules; E2E: room create/join/ban
 
@@ -68,7 +76,7 @@ Phase 0 in progress. **Next task: 0.2**
 - [ ] 3.1 Attachments: upload button + paste, original filename, optional comment, size limits §2.6
 - [ ] 3.2 Authorized download; access revoked on losing membership; files kept unless room deleted
 - [ ] 3.3 Room deletion removes messages + files from disk
-- [ ] 3.4 Active sessions screen (browser/IP), log out selected sessions §2.2.4
+- [ ] 3.4 Active sessions screen (browser/IP, current one marked), log out selected sessions — also disconnects that session's sockets §2.2.4
 - [ ] 3.5 Password change; password reset via Mailpit §2.1.4
 - [ ] 3.6 Delete account: delete owned rooms (+ messages/files), remove memberships §2.1.5
 - [ ] 3.7 Tests for attachment access and account deletion; E2E for upload/download
@@ -97,3 +105,4 @@ Phase 0 in progress. **Next task: 0.2**
 
 - 2026-11-27 — Plan created; requirements saved to docs/requirements.md.
 - 2026-11-27 — 0.1 done: npm workspaces (`apps/server`, `apps/web`, `packages/shared` consumed as TS source), strict `tsconfig.base.json`, ESLint 10 flat config + Prettier. `npm run typecheck`, `npm run lint`, `npm run format:check` all pass. Standardized on Node 24 (`.nvmrc`, engines); kept TypeScript 5.9 (TS 7 not supported by typescript-eslint yet).
+- 2026-11-27 — Plan reviewed against requirements: moved chats/messages schema into 1.4 (was needed before 2.1), added missing friendships/user_bans tables, room settings edit, invitation accept flow, live access revocation, emoji picker, UTF-8 byte limit, session-socket disconnect; added Assumptions section.
