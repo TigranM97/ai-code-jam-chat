@@ -1,0 +1,15 @@
+{
+  "name": "@chat/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@chat/shared": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4"
+  }
+}
