@@ -30,4 +30,11 @@ Online Chat Server for the AI Code Jam. Full requirements: [docs/requirements.md
 - `npm run lint` / `npm run lint:fix` — ESLint
 - `npm run format` / `npm run format:check` — Prettier
 
-_(add dev, build, test, e2e, migrate as Phase 0 progresses)_
+- `npm run dev` — server (tsx watch, :3000) + Vite (:5173, proxies `/api` and `/socket.io` to :3000)
+- `npm run build` — Vite build of web → `apps/web/dist`, then esbuild bundle of server → `apps/server/dist`
+- `npm start` — run the built server (serves the built web app on :3000; `PORT`, `WEB_DIST` env overrides)
+
+- `npm test` — Vitest integration tests (server) against `chat_test` db; needs `docker compose up -d db`
+- `npm run e2e` — Playwright: builds, resets `chat_e2e`, runs the bundle on :3100
+- `npm run db:migrate -w @chat/server -- --name <x>` — new migration after editing `apps/server/prisma/schema.prisma`
+- Local Postgres from compose is on host port **5433**; dev env in `apps/server/.env` (copy `.env.example`)

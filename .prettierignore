@@ -5,3 +5,5 @@ package-lock.json
 playwright-report
 test-results
 docs/requirements.md
+apps/server/src/generated
+apps/server/prisma/migrations

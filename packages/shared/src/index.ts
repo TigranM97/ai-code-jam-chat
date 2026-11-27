@@ -8,3 +8,10 @@ export const LIMITS = {
 } as const;
 
 export type PresenceStatus = 'online' | 'afk' | 'offline';
+
+/** GET /api/health */
+export interface HealthResponse {
+  status: 'ok' | 'degraded';
+  db: 'ok' | 'down';
+  uptimeSec: number;
+}

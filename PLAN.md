@@ -35,15 +35,15 @@
 
 ## Current status
 
-Phase 0 in progress. **Next task: 0.2**
+Phase 0 done except creating the public GitHub repo (0.6: README written; repo + push pending, needs the user — `gh` CLI not installed). **Next task: 0.6 repo, then 1.1**
 
 ## Phase 0 — Setup (Fri)
 
 - [x] 0.1 npm workspaces skeleton (`apps/server`, `apps/web`, `packages/shared`), TS config, ESLint/Prettier
-- [ ] 0.2 Fastify server with health endpoint; Vite React app; server serves the built web app
-- [ ] 0.3 Prisma + Postgres; initial schema (users, sessions)
-- [ ] 0.4 Dockerfile (multi-stage) + docker-compose (app, db, mailpit, volumes); `docker compose up` works
-- [ ] 0.5 Test infra: Vitest + test DB; Playwright scaffold
+- [x] 0.2 Fastify server with health endpoint; Vite React app; server serves the built web app
+- [x] 0.3 Prisma + Postgres; initial schema (users, sessions)
+- [x] 0.4 Dockerfile (multi-stage) + docker-compose (app, db, mailpit, volumes); `docker compose up` works
+- [x] 0.5 Test infra: Vitest + test DB; Playwright scaffold
 - [ ] 0.6 Public GitHub repo created; README with run instructions
 
 ## Phase 1 — Key tech prototypes (Fri) — Appendix A Stage 1
@@ -106,3 +106,8 @@ Phase 0 in progress. **Next task: 0.2**
 - 2026-11-27 — Plan created; requirements saved to docs/requirements.md.
 - 2026-11-27 — 0.1 done: npm workspaces (`apps/server`, `apps/web`, `packages/shared` consumed as TS source), strict `tsconfig.base.json`, ESLint 10 flat config + Prettier. `npm run typecheck`, `npm run lint`, `npm run format:check` all pass. Standardized on Node 24 (`.nvmrc`, engines); kept TypeScript 5.9 (TS 7 not supported by typescript-eslint yet).
 - 2026-11-27 — Plan reviewed against requirements: moved chats/messages schema into 1.4 (was needed before 2.1), added missing friendships/user_bans tables, room settings edit, invitation accept flow, live access revocation, emoji picker, UTF-8 byte limit, session-socket disconnect; added Assumptions section.
+- 2026-11-27 — 0.2 done: Fastify 5 app (`buildApp()` in `apps/server/src/app.ts`, `GET /api/health`), serves `apps/web/dist` via @fastify/static with SPA fallback (non-`/api` GETs → index.html; `/api/*` → JSON 404). Server bundled with esbuild (`build.mjs`, inlines `@chat/*` TS source, npm deps external); dev via `tsx watch`. Vite 8 + React 19 + React Router app; Vite dev server proxies `/api` and `/socket.io` to :3000. Root scripts `dev` (concurrently), `build`, `start`. Verified: built server serves health, index, assets, SPA routes; dev proxy works.
+- 2026-11-27 — 0.3 done: Prisma 7.10 (`prisma-client` generator → `apps/server/src/generated/prisma`, gitignored, generated on `postinstall`; `@prisma/adapter-pg` driver adapter; `prisma.config.ts` loads `apps/server/.env`). Migration `init`: `users` (email, username unique; password_hash) and `sessions` (token_hash unique, persistent, user_agent, ip, last_seen_at, expires_at; cascade on user delete). `docker-compose.yml` has `db` (postgres:16) on host port **5433** (5432 is taken by a locally installed Postgres). `/api/health` now also checks the DB (503 + `db: "down"` when unreachable). Verified with the esbuild bundle against the DB, including DB stop/start. `npm audit` flags `effect` (ReDoS) inside the Prisma CLI — dev-only tool, accepted.
+- 2026-11-27 — 0.4 done: multi-stage `Dockerfile` (build stage: `npm ci`, prisma generate, web + server build; runtime: node:24-bookworm-slim + openssl, server prod deps only, runs `prisma migrate deploy` then the bundle as user `node`). `prisma` CLI moved to server `dependencies` for migrate in the container. Compose: `app` (:3000, `uploads` volume at /data/uploads, SMTP env → mailpit), `db` (healthcheck, host :5433), `mailpit` (inbox :8025). Verified from empty volumes: `docker compose up` → migrations applied, health 200 with db ok, SPA served, Mailpit up. Note: npm 11.19 in the image warns that `prisma`/`@prisma/engines` install scripts aren't in `allowScripts` (still run today; revisit if npm 12 starts blocking them).
+- 2026-11-27 — 0.5 done: Vitest 5 in `apps/server` (`test/global-setup.ts` creates + migrates `chat_test` on the compose db; `test/helpers.ts` → `createTestDb`, `resetDb` (TRUNCATE all app tables), `createTestApp` for `app.inject`; files run serially). Playwright 1.65 at repo root (`e2e/`, `playwright.config.ts`): webServer builds the app, resets `chat_e2e`, and runs the production bundle on :3100. Smoke tests: health/404/schema (Vitest, 3 passing), app load + SPA fallback (Playwright, 2 passing). Root scripts `npm test`, `npm run e2e`; `typecheck` also covers `e2e/`.
+- 2026-11-27 — 0.6 (partial): README with Docker run instructions, local dev setup, scripts, layout. GitHub repo not created yet.

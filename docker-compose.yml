@@ -1,0 +1,46 @@
+services:
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://chat:chat@db:5432/chat
+      PORT: '3000'
+      LOG_LEVEL: info
+      UPLOADS_DIR: /data/uploads
+      SMTP_HOST: mailpit
+      SMTP_PORT: '1025'
+      APP_URL: http://localhost:3000
+    ports:
+      - '3000:3000'
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: chat
+      POSTGRES_PASSWORD: chat
+      POSTGRES_DB: chat
+    ports:
+      - '5433:5432' # host 5433 to avoid clashing with a locally installed Postgres
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U chat -d chat']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - '8025:8025' # web inbox; SMTP (1025) is only reachable inside the compose network
+
+volumes:
+  db-data:
+  uploads:

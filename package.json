@@ -12,7 +12,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "dev": "concurrently -k -n server,web -c blue,magenta \"npm run dev -w @chat/server\" \"npm run dev -w @chat/web\"",
+    "build": "npm run build -w @chat/web && npm run build -w @chat/server",
+    "start": "npm run start -w @chat/server",
+    "test": "npm run test -w @chat/server",
+    "e2e": "playwright test",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
@@ -20,6 +25,8 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^10.0.7",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.9",
     "globals": "^17.14.0",
