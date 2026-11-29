@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
-import { loginSchema, registerSchema, type AuthResponse } from '@chat/shared';
+import { deleteAccountSchema, loginSchema, registerSchema, type AuthResponse } from '@chat/shared';
+import { deleteAccount } from '../chat/account.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { dummyHash, hashPassword, verifyPassword } from '../auth/password.js';
 import { clearSessionCookie, startSession } from '../auth/sessions.js';
@@ -75,6 +76,19 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       endSessionSockets(app.io, req.auth.id);
       sessionsChanged(app, req.auth.user.id);
     }
+    clearSessionCookie(reply);
+    return reply.code(204).send();
+  });
+
+  // §2.1.5. Confirmed with the password, so an unattended signed-in browser can't do it.
+  app.delete('/api/account', { preHandler: requireAuth }, async (req, reply) => {
+    const { password } = parseBody(deleteAccountSchema, req);
+    const userId = req.auth!.user.id;
+    const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } });
+    if (!(await verifyPassword(password, user.passwordHash))) {
+      throw new HttpError(400, 'Password is incorrect', { password: 'Password is incorrect' });
+    }
+    await deleteAccount(app, userId);
     clearSessionCookie(reply);
     return reply.code(204).send();
   });

@@ -4,6 +4,7 @@ import type {
   ChangePasswordRequest,
   ChangePasswordResponse,
   CurrentUser,
+  DeleteAccountRequest,
   LoginRequest,
   PasswordResetConfirm,
   PasswordResetRequest,
@@ -80,6 +81,34 @@ export function useResetPassword() {
     onSuccess: () => {
       if (qc.getQueryData(ME_KEY)) markSignedOut(qc);
     },
+  });
+}
+
+/**
+ * One-shot message for the sign-in page that can't travel in router state, because the redirect
+ * to /login comes from the auth guard (e.g. after deleting the account).
+ */
+let loginNotice: string | null = null;
+export function setLoginNotice(notice: string | null): void {
+  loginNotice = notice;
+}
+export function peekLoginNotice(): string | null {
+  return loginNotice;
+}
+
+/**
+ * Deletes the account. The notice is set before the request: the server ends this tab's socket
+ * session before it answers, so the guard may already be on /login when the response arrives.
+ */
+export function useDeleteAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: DeleteAccountRequest) => {
+      setLoginNotice('Your account has been deleted.');
+      return api<void>('DELETE', '/api/account', body);
+    },
+    onError: () => setLoginNotice(null),
+    onSuccess: () => markSignedOut(qc),
   });
 }
 

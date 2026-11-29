@@ -1,7 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { changePasswordSchema } from '@chat/shared';
-import { useChangePassword, useCurrentUser } from '../auth';
+import { changePasswordSchema, deleteAccountSchema } from '@chat/shared';
+import { useChangePassword, useCurrentUser, useDeleteAccount } from '../auth';
+import { useChats } from '../chats';
 import { errorsFrom, Field, validate, type Fields } from '../forms';
+import { Modal } from '../Modal';
 import { PasswordRules } from './AuthPages';
 
 function ChangePasswordForm() {
@@ -82,7 +84,88 @@ function ChangePasswordForm() {
   );
 }
 
-/** Account settings: who you are, password change (and account deletion, 3.6). */
+/** Password-confirmed "Delete account" (§2.1.5); lists the rooms that will go with it. */
+function DeleteAccountDialog({ ownedRooms, onClose }: { ownedRooms: string[]; onClose: () => void }) {
+  const remove = useDeleteAccount();
+  const [local, setLocal] = useState<Fields | null>(null);
+  const server = errorsFrom(remove.error);
+  const fields = local ?? server.fields;
+
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const values = { password: String(new FormData(e.currentTarget).get('password') ?? '') };
+    const errs = validate(deleteAccountSchema, values);
+    setLocal(errs);
+    if (!errs) remove.mutate(values);
+  }
+
+  return (
+    <Modal title="Delete account?" onClose={onClose}>
+      <form className="modal-form" onSubmit={onSubmit} noValidate>
+        <p className="modal-text">This can’t be undone.</p>
+        {ownedRooms.length > 0 ? (
+          <div className="modal-text">
+            These rooms you own will be deleted with all their messages and files:
+            <ul className="owned-rooms" data-testid="owned-rooms">
+              {ownedRooms.map((name) => (
+                <li key={name}>#{name}</li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="modal-text">You don’t own any rooms.</p>
+        )}
+        <p className="modal-text">
+          You will leave every other room. Your messages there stay, shown as “Deleted user”.
+        </p>
+        <Field
+          label="Your password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          error={fields.password}
+        />
+        {!local && server.form && (
+          <div className="form-error" role="alert">
+            {server.form}
+          </div>
+        )}
+        <div className="modal-actions">
+          <button type="button" className="secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="danger" disabled={remove.isPending}>
+            Delete my account
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DeleteAccountSection() {
+  const chats = useChats().data?.chats ?? [];
+  const ownedRooms = chats.filter((c) => c.type === 'room' && c.role === 'owner').map((c) => c.name ?? '');
+  const [open, setOpen] = useState(false);
+  return (
+    <section className="account-danger" aria-labelledby="delete-title">
+      <h3 id="delete-title" className="section-title">
+        Delete account
+      </h3>
+      <p className="muted">
+        Removes your account and the rooms you own, with their messages and files. You leave all other rooms.
+      </p>
+      <div>
+        <button type="button" className="danger" onClick={() => setOpen(true)}>
+          Delete account…
+        </button>
+      </div>
+      {open && <DeleteAccountDialog ownedRooms={ownedRooms} onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+/** Account settings: who you are, password change, account deletion. */
 export function Account() {
   const user = useCurrentUser();
   return (
@@ -97,6 +180,7 @@ export function Account() {
         <dd>{user?.email}</dd>
       </dl>
       <ChangePasswordForm />
+      <DeleteAccountSection />
     </section>
   );
 }

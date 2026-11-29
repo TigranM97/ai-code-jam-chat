@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import {
   loginSchema,
@@ -8,7 +8,14 @@ import {
   passwordResetSchema,
   registerSchema,
 } from '@chat/shared';
-import { useLogin, useRegister, useRequestPasswordReset, useResetPassword } from '../auth';
+import {
+  peekLoginNotice,
+  setLoginNotice,
+  useLogin,
+  useRegister,
+  useRequestPasswordReset,
+  useResetPassword,
+} from '../auth';
 import { errorsFrom, Field, validate, type Fields } from '../forms';
 import { BrandMark, ThemeToggle } from '../theme';
 
@@ -53,7 +60,10 @@ export function LoginPage() {
   const [local, setLocal] = useState<Fields | null>(null);
   const server = errorsFrom(login.error);
   const fields = local ?? server.fields;
-  const notice = (useLocation().state as LoginNoticeState | null)?.notice;
+  const stateNotice = (useLocation().state as LoginNoticeState | null)?.notice;
+  const [flash] = useState(peekLoginNotice);
+  useEffect(() => setLoginNotice(null), []);
+  const notice = stateNotice ?? flash;
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

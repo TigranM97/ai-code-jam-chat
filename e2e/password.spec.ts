@@ -122,7 +122,7 @@ test('change password from the profile menu keeps this browser and signs out the
 
   await home.getByRole('button', { name: `Profile: ${name}` }).click();
   await home.getByRole('link', { name: 'Account & password' }).click();
-  await expect(home.getByRole('heading', { name: 'Account' })).toBeVisible();
+  await expect(home.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
   await expect(home.getByText(`${name}@example.com`)).toBeVisible();
 
   await home.getByLabel('Current password').fill('Wrong-pass-1');
@@ -140,7 +140,7 @@ test('change password from the profile menu keeps this browser and signs out the
   // This browser stays signed in, also after a reload.
   await home.reload();
   await expect(home.getByTestId('current-user')).toHaveText(name);
-  await expect(home.getByRole('heading', { name: 'Account' })).toBeVisible();
+  await expect(home.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
 
   const res = await home.request.post('/api/auth/login', {
     data: { email: `${name}@example.com`, password: 'Changed-pass-5' },

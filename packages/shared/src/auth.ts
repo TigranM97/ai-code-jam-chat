@@ -94,6 +94,12 @@ export const passwordResetSchema = z.object({
 });
 export type PasswordResetConfirm = z.input<typeof passwordResetSchema>;
 
+/** DELETE /api/account — confirmed with the current password. */
+export const deleteAccountSchema = z.object({
+  password: z.string().min(1, 'Enter your password').max(PASSWORD_MAX),
+});
+export type DeleteAccountRequest = z.input<typeof deleteAccountSchema>;
+
 /** How long an emailed reset link works. */
 export const PASSWORD_RESET_TTL_MINUTES = 60;
 

@@ -1552,9 +1552,29 @@ button.secondary.danger-text:hover:not(:disabled) {
 .account-form .section-title {
   margin-bottom: 0;
 }
-.account-form .muted {
+.account-form .muted,
+.account-danger .muted {
   margin: 0;
   font-size: 0.85rem;
+}
+.account-danger {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  max-width: 26rem;
+  margin-top: 1.5rem;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+}
+.account-danger .section-title {
+  margin-bottom: 0;
+  color: var(--danger);
+}
+.owned-rooms {
+  margin: 0.4rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
 .theme-corner {
   position: fixed;
