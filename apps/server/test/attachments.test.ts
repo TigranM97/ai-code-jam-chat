@@ -381,6 +381,45 @@ describe('losing access (§2.6.4–2.6.5, §2.4.8)', () => {
   });
 });
 
+describe('room deletion (§2.4.6)', () => {
+  it("removes the room's messages, attachments and files on disk; other rooms keep theirs", async () => {
+    const sidA = await signUp(app, 'alice');
+    const sidB = await signUp(app, 'bob');
+    const doomed = await roomWith(sidA, 'bob');
+    const kept = await roomWith(sidA, 'bob');
+    await upload(sidA, doomed, text('a.txt', 'a'));
+    const banned = (await upload(sidB, doomed, text('b.txt', 'b'))).json<MessageDto>().attachment!;
+    await upload(sidA, doomed, { name: 'p.png', type: 'image/png', data: PNG });
+    // Even a file whose uploader was banned (kept until now, §2.6.5) goes with the room.
+    await req(sidA, 'POST', `/api/rooms/${doomed}/bans`, { userId: await userId('bob') });
+    const survivor = (await upload(sidB, kept, text('k.txt', 'kept'))).json<MessageDto>().attachment!;
+    const keptFile = (await db.attachment.findUniqueOrThrow({ where: { id: survivor.id } })).storageKey;
+    expect(await storedFiles()).toHaveLength(4);
+
+    expect((await req(sidA, 'DELETE', `/api/rooms/${doomed}`)).statusCode).toBe(204);
+    expect(await storedFiles()).toEqual([keptFile]);
+    expect(await db.message.count({ where: { chatId: doomed } })).toBe(0);
+    expect(await db.attachment.count()).toBe(1);
+    expect((await req(sidA, 'GET', `/api/attachments/${banned.id}`)).statusCode).toBe(404);
+    expect((await req(sidB, 'GET', `/api/attachments/${survivor.id}`)).body).toBe('kept');
+  });
+
+  it('an upload racing the deletion leaves no file behind', async () => {
+    const sid = await signUp(app, 'alice');
+    for (let i = 0; i < 5; i++) {
+      const chatId = await roomWith(sid);
+      const [up, del] = await Promise.all([
+        upload(sid, chatId, text('race.txt', 'x'.repeat(50_000))),
+        req(sid, 'DELETE', `/api/rooms/${chatId}`),
+      ]);
+      expect(del.statusCode).toBe(204);
+      expect([201, 404]).toContain(up.statusCode);
+    }
+    expect(await storedFiles()).toEqual([]);
+    expect(await db.attachment.count()).toBe(0);
+  });
+});
+
 describe('cleanFileName', () => {
   it('drops paths and control characters, keeps the extension when cutting', () => {
     expect(cleanFileName('C:\\Users\\me\\photo.jpg')).toBe('photo.jpg');

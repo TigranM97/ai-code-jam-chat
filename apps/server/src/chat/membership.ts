@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import type { ChatSummary } from '@chat/shared';
 import type { Db } from '../db.js';
-import { joinChatChannel, membersChanged } from '../realtime/io.js';
+import { closeChatChannel, invitationsChanged, joinChatChannel, membersChanged } from '../realtime/io.js';
 import { chatSummary } from './access.js';
 import { ChatQueue } from './messages.js';
 import { newestMessageId } from './unread.js';
@@ -43,4 +43,33 @@ export async function addMember(
   joinChatChannel(app.io, userId, chatId);
   membersChanged(app.io, chatId);
   return chatSummary(app.db, userId, chatId);
+}
+
+/**
+ * Deletes a room for good (§2.4.6): messages, attachments, members, bans and invitations go with
+ * it (cascade), then its files are removed from disk and everyone in it is told. Runs on the
+ * room's membership lock and message queue, so no join or upload can land halfway through.
+ */
+export async function deleteRoom(app: FastifyInstance, chatId: number): Promise<void> {
+  const { db, io, files } = app;
+  const { invitees, keys } = await membershipLock.run(chatId, () =>
+    app.chatQueue.run(chatId, () =>
+      db.$transaction(async (tx) => {
+        const invitations = await tx.roomInvitation.findMany({
+          where: { chatId },
+          select: { inviteeId: true },
+        });
+        const attachments = await tx.attachment.findMany({
+          where: { message: { chatId } },
+          select: { storageKey: true },
+        });
+        await tx.chat.delete({ where: { id: chatId } });
+        return { invitees: invitations.map((i) => i.inviteeId), keys: attachments.map((a) => a.storageKey) };
+      }),
+    ),
+  );
+  closeChatChannel(io, chatId);
+  for (const inviteeId of invitees) invitationsChanged(io, inviteeId);
+  // The rows are gone, so the files can't be reached any more; a failed unlink only leaks disk.
+  await files.remove(keys).catch((err: unknown) => app.log.error({ err, chatId }, 'file removal failed'));
 }

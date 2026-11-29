@@ -2,16 +2,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { banSchema, type MemberRole, type RoomBansResponse } from '@chat/shared';
 import { requireAuth } from '../auth/guard.js';
 import { memberRole } from '../chat/access.js';
-import { membershipLock } from '../chat/membership.js';
+import { deleteRoom, membershipLock } from '../chat/membership.js';
 import type { Db } from '../db.js';
 import { HttpError, parseBody } from '../http.js';
-import {
-  closeChatChannel,
-  invitationsChanged,
-  leaveChatChannel,
-  membersChanged,
-  userChatsChanged,
-} from '../realtime/io.js';
+import { invitationsChanged, leaveChatChannel, membersChanged, userChatsChanged } from '../realtime/io.js';
 
 // Room moderation (§2.4.6–2.4.8). Every rule is checked here, on the server:
 // - admins (and the owner) ban/unban, see the ban list, grant admin, and remove admin from admins;
@@ -155,13 +149,10 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
     },
   );
 
-  // §2.4.6: deleting a room deletes its messages (cascade). TODO(3.3): and its files on disk.
+  // §2.4.6: deleting a room deletes its messages and files permanently.
   app.delete<RoomParams>('/api/rooms/:chatId', { preHandler: requireAuth }, async (req, reply) => {
     const { chatId } = await requireRole(db, req, ['owner'], 'Only the owner can delete the room');
-    const invitees = await db.roomInvitation.findMany({ where: { chatId }, select: { inviteeId: true } });
-    await membershipLock.run(chatId, () => db.chat.delete({ where: { id: chatId } }));
-    closeChatChannel(io, chatId);
-    for (const { inviteeId } of invitees) invitationsChanged(io, inviteeId);
+    await deleteRoom(app, chatId);
     return reply.code(204).send();
   });
 }
