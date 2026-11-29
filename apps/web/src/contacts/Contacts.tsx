@@ -18,6 +18,7 @@ import {
   useUserBans,
 } from '../friends';
 import { Modal } from '../Modal';
+import { errorText, toast } from '../toast';
 
 export const STATUS_LABEL: Record<PresenceStatus, string> = {
   online: 'online',
@@ -272,7 +273,12 @@ export function Contacts() {
               type="button"
               className="small"
               disabled={openDm.isPending}
-              onClick={() => openDm.mutate(f.id)}
+              onClick={() =>
+                openDm.mutate(f.id, {
+                  onError: (err) =>
+                    toast.error(errorText(err, `Could not open the chat with ${f.username}.`)),
+                })
+              }
             >
               Message
             </button>
@@ -300,7 +306,12 @@ export function Contacts() {
                   type="button"
                   className="secondary small"
                   disabled={unban.isPending}
-                  onClick={() => unban.mutate(b.user.id)}
+                  onClick={() =>
+                    unban.mutate(b.user.id, {
+                      onSuccess: () => toast.success(`${b.user.username} is no longer banned.`),
+                      onError: (err) => toast.error(errorText(err, `Could not unban ${b.user.username}.`)),
+                    })
+                  }
                 >
                   Unban
                 </button>

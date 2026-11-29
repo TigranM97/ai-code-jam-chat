@@ -1066,6 +1066,113 @@ button.side-section-toggle:hover:not(:disabled) {
   border: none;
   color: inherit;
 }
+
+/* ---------- Toasts ---------- */
+.toaster {
+  position: fixed;
+  z-index: 50;
+  top: 4.25rem;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(28rem, calc(100vw - 2rem));
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.5rem 0.5rem 0.5rem 0.85rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  font-size: 0.9rem;
+  pointer-events: auto;
+  animation: toast-in 0.18s ease-out;
+}
+.toast.error {
+  border-left-color: var(--danger);
+}
+.toast.success {
+  border-left-color: var(--success);
+}
+.toast-icon {
+  flex: none;
+  font-weight: 700;
+  color: var(--accent);
+}
+.toast.error .toast-icon {
+  color: var(--danger);
+}
+.toast.success .toast-icon {
+  color: var(--success);
+}
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.toast button.icon {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  background: transparent;
+  border: none;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-0.5rem);
+  }
+}
+
+/* ---------- Empty state ---------- */
+.empty-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  padding: 2rem 1rem;
+  text-align: center;
+}
+.empty-state h2 {
+  margin: 0.5rem 0 0;
+  font-size: 1.15rem;
+}
+.empty-state p {
+  margin: 0;
+}
+.empty-state-icon {
+  font-size: 2.5rem;
+  line-height: 1;
+}
+.empty-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+a.button-link {
+  display: inline-block;
+  padding: 0.55rem 1.1rem;
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+a.button-link:hover {
+  background: var(--accent-hover);
+  text-decoration: none;
+}
 .presence-dot {
   flex: none;
   width: 0.6rem;
@@ -1676,5 +1783,6 @@ button.secondary.danger-text:hover:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }

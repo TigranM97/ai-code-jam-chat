@@ -12,6 +12,7 @@ import {
 import { useCreateRoom, useDeleteRoom, useInvite, useLeaveRoom, useUpdateRoom } from '../chats';
 import { errorsFrom, Field, validate, type Fields } from '../forms';
 import { Modal } from '../Modal';
+import { toast } from '../toast';
 
 interface RoomValues {
   name: string;
@@ -207,6 +208,7 @@ export function LeaveRoomDialog({ chat, onClose }: { chat: ChatSummary; onClose:
               leave.mutate(chat.id, {
                 onSuccess: () => {
                   onClose();
+                  toast.success(`You left #${chat.name}.`);
                   void navigate('/');
                 },
               })
@@ -289,7 +291,14 @@ export function DeleteRoomSection({ chat }: { chat: ChatSummary }) {
               type="button"
               className="danger"
               disabled={del.isPending}
-              onClick={() => del.mutate(chat.id, { onSuccess: () => void navigate('/') })}
+              onClick={() =>
+                del.mutate(chat.id, {
+                  onSuccess: () => {
+                    toast.success(`Room #${chat.name} was deleted.`);
+                    void navigate('/');
+                  },
+                })
+              }
             >
               Delete permanently
             </button>

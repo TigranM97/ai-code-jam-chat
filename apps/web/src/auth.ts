@@ -11,6 +11,7 @@ import type {
   RegisterRequest,
 } from '@chat/shared';
 import { api, ApiRequestError } from './api';
+import { errorText, toast } from './toast';
 
 const ME_KEY = ['auth', 'me'] as const;
 
@@ -56,6 +57,11 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => api<void>('POST', '/api/auth/logout'),
     onSuccess: () => markSignedOut(qc),
+    onError: (err) => {
+      // The session already ended on the server: we are signed out either way.
+      if (err instanceof ApiRequestError && err.status === 401) markSignedOut(qc);
+      else toast.error(errorText(err, 'Could not sign out: the server did not respond. Try again.'));
+    },
   });
 }
 

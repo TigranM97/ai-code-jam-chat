@@ -1,4 +1,5 @@
 import {
+  Link,
   Navigate,
   NavLink,
   Outlet,
@@ -9,7 +10,7 @@ import {
   useNavigate,
   useParams,
 } from 'react-router';
-import { useEffect } from 'react';
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { GENERAL_ROOM, unreadLabel, type ChatSummary } from '@chat/shared';
 import { useCurrentUser, useLogout, useMeQuery } from './auth';
 import { useChats, useChatsSync, useInvitations, useUnreadSync, wasLeftOnPurpose } from './chats';
@@ -23,9 +24,11 @@ import { ChatView } from './chat/ChatView';
 import { MemberList } from './chat/MemberList';
 import { ProfileMenu } from './ProfileMenu';
 import { RoomCatalog } from './rooms/RoomCatalog';
+import { CreateRoomDialog } from './rooms/RoomDialogs';
 import { Sidebar } from './sidebar/Sidebar';
-import { SocketProvider } from './socket';
+import { SocketProvider, useSocket } from './socket';
 import { BrandMark } from './theme';
+import { Toaster, toast } from './toast';
 
 /** `/chats/:chatId` → that chat; `/` → `general`. Unknown or no-longer-accessible ids go home. */
 function ChatRoute({ chats }: { chats: ChatSummary[] }) {
@@ -76,11 +79,85 @@ function Notice() {
   );
 }
 
+/** No chat at all (left even `general`): point to the ways in. */
 function EmptyState() {
-  return <div className="loading">You are not in any room yet. Browse public rooms or create one.</div>;
+  const [creating, setCreating] = useState(false);
+  return (
+    <section className="empty-state" data-testid="no-chats">
+      <div className="empty-state-icon" aria-hidden="true">
+        💬
+      </div>
+      <h2>You are not in any room yet</h2>
+      <p className="muted">Join a public room, accept an invitation, or start your own room.</p>
+      <div className="empty-state-actions">
+        <Link to="/rooms" className="button-link">
+          Browse public rooms
+        </Link>
+        <button type="button" className="secondary" onClick={() => setCreating(true)}>
+          Create room
+        </button>
+      </div>
+      {creating && <CreateRoomDialog onClose={() => setCreating(false)} />}
+    </section>
+  );
+}
+
+/**
+ * Says when the live connection drops (on every page, not just in a chat) and when it is back.
+ * Waits a moment first, so a quick blip doesn't flash a warning.
+ */
+function ConnectionToasts() {
+  const { socket, connected } = useSocket();
+  const everConnected = useRef(false);
+  const warned = useRef(false);
+  useEffect(() => {
+    if (!socket) return;
+    if (connected) {
+      everConnected.current = true;
+      if (warned.current) {
+        warned.current = false;
+        toast.success('Reconnected.', { key: 'connection' });
+      }
+      return;
+    }
+    if (!everConnected.current) return;
+    const t = setTimeout(() => {
+      warned.current = true;
+      toast.error('Connection lost. Reconnecting…', { key: 'connection', sticky: true });
+    }, CONNECTION_WARNING_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [socket, connected]);
+  return null;
+}
+const CONNECTION_WARNING_DELAY_MS = 2000;
+
+/** A rendering bug in one page shouldn't blank the whole app; navigating elsewhere resets it. */
+class PageErrorBoundary extends Component<{ resetKey: string; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override componentDidCatch(err: unknown) {
+    console.error(err);
+  }
+  override componentDidUpdate(prev: { resetKey: string }) {
+    if (this.state.failed && prev.resetKey !== this.props.resetKey) this.setState({ failed: false });
+  }
+  override render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="loading" role="alert">
+        Something went wrong on this page.{' '}
+        <button type="button" onClick={() => window.location.reload()}>
+          Reload
+        </button>
+      </div>
+    );
+  }
 }
 
 function Home() {
+  const location = useLocation();
   const logout = useLogout();
   const chats = useChats();
   useChatsSync();
@@ -135,21 +212,27 @@ function Home() {
         </button>
       </header>
       <Notice />
+      <Toaster />
+      <ConnectionToasts />
       <main className="chat-main">
         {list ? (
           <>
-            <Routes>
-              <Route path="rooms" element={<RoomCatalog />} />
-              <Route path="private" element={<PrivateRooms chats={list} />} />
-              <Route path="contacts" element={<Contacts />} />
-              <Route path="sessions" element={<Sessions />} />
-              <Route path="account" element={<Account />} />
-              <Route path="chats/:chatId" element={<ChatRoute chats={list} />} />
-              <Route path="*" element={<ChatRoute chats={list} />} />
-            </Routes>
+            <PageErrorBoundary resetKey={location.pathname}>
+              <Routes>
+                <Route path="rooms" element={<RoomCatalog />} />
+                <Route path="private" element={<PrivateRooms chats={list} />} />
+                <Route path="contacts" element={<Contacts />} />
+                <Route path="sessions" element={<Sessions />} />
+                <Route path="account" element={<Account />} />
+                <Route path="chats/:chatId" element={<ChatRoute chats={list} />} />
+                <Route path="*" element={<ChatRoute chats={list} />} />
+              </Routes>
+            </PageErrorBoundary>
             <div className="side-column">
-              <Sidebar chats={list} current={current} />
-              {current && <MemberList key={`members-${current.id}`} chat={current} />}
+              <PageErrorBoundary resetKey={location.pathname}>
+                <Sidebar chats={list} current={current} />
+                {current && <MemberList key={`members-${current.id}`} chat={current} />}
+              </PageErrorBoundary>
             </div>
           </>
         ) : chats.isError ? (

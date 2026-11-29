@@ -3,9 +3,9 @@ import { Link, NavLink } from 'react-router';
 import { unreadLabel, type ChatSummary, type PresenceStatus } from '@chat/shared';
 import { useOpenDm } from '../chats';
 import { STATUS_LABEL } from '../contacts/Contacts';
-import { errorsFrom } from '../forms';
 import { useFriends } from '../friends';
 import { CreateRoomDialog } from '../rooms/RoomDialogs';
+import { errorText, toast } from '../toast';
 
 /** Unread-message count next to a room or contact (§2.7); nothing when there are none. */
 export function UnreadBadge({ count, testId = 'unread' }: { count: number; testId?: string }) {
@@ -287,7 +287,13 @@ export function Sidebar({ chats, current }: { chats: ChatSummary[]; current: Cha
                     <button
                       type="button"
                       disabled={open.isPending}
-                      onClick={() => e.friendId !== null && open.mutate(e.friendId)}
+                      onClick={() =>
+                        e.friendId !== null &&
+                        open.mutate(e.friendId, {
+                          onError: (err) =>
+                            toast.error(errorText(err, `Could not open the chat with ${e.name}.`)),
+                        })
+                      }
                     >
                       {contactBody(e, false)}
                     </button>
@@ -295,11 +301,6 @@ export function Sidebar({ chats, current }: { chats: ChatSummary[]; current: Cha
                 </li>
               ))}
             </ul>
-            {open.error && (
-              <p className="form-error side-empty" role="alert">
-                {errorsFrom(open.error).form}
-              </p>
-            )}
           </Section>
         )}
         {nothingFound && <p className="muted side-empty">Nothing matches “{query.trim()}”.</p>}
