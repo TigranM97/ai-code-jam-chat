@@ -73,9 +73,9 @@ export async function roomRoutes(app: FastifyInstance): Promise<void> {
     async (req): Promise<RoomResponse> => {
       const chatId = chatIdParam(req);
       const userId = req.auth!.user.id;
-      const role = await memberRole(db, userId, chatId);
-      if (role === null) throw new HttpError(404, 'Room not found');
-      if (role !== 'owner') throw new HttpError(403, 'Only the room owner can change its settings');
+      const room = await chatSummary(db, userId, chatId);
+      if (room?.type !== 'room') throw new HttpError(404, 'Room not found');
+      if (room.role !== 'owner') throw new HttpError(403, 'Only the room owner can change its settings');
       const body = parseBody(updateRoomSchema, req);
       try {
         await db.chat.update({

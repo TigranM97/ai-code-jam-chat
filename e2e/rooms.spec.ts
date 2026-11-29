@@ -145,6 +145,19 @@ test('losing access is live: a banned member and members of a deleted room are m
   await expect(bob.page.getByTestId('rooms-public').getByText(room)).toHaveCount(0);
   await expect(bobRow).toHaveCount(0);
 
+  // The room is still in the catalog, but Bob can't rejoin, and a direct link doesn't open it.
+  await bob.page.getByRole('link', { name: 'Public Rooms' }).click();
+  await bob.page.getByLabel('Search rooms').fill(room);
+  await bob.page
+    .getByTestId('catalog-room')
+    .filter({ hasText: room })
+    .getByRole('button', { name: 'Join' })
+    .click();
+  await expect(bob.page.getByRole('alert')).toHaveText('You are banned from this room');
+  await expect(bob.page.getByTestId('rooms-public').getByText(room)).toHaveCount(0);
+  await bob.page.goto(`/chats/${chatId}`);
+  await expect(bob.page.getByTestId('chat-title')).toContainText('general');
+
   // Unban + rejoin, then Alice deletes the room: Bob is moved out again.
   expect((await alice.page.request.delete(`/api/rooms/${chatId}/bans/${bobId}`)).status()).toBe(204);
   expect((await bob.page.request.post(`/api/rooms/${chatId}/join`)).status()).toBe(200);
