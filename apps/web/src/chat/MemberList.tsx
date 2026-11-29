@@ -98,9 +98,31 @@ export function MemberList({ chat }: { chat: ChatSummary }) {
     (a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.username.localeCompare(b.username),
   );
   const online = members.filter((m) => m.status !== 'offline').length;
+  const owner = members.find((m) => m.role === 'owner');
+  const admins = sorted.filter((m) => m.role === 'admin');
 
   return (
     <aside className="members-panel" aria-label="Members">
+      {chat.type === 'room' && (
+        <dl className="room-info" data-testid="room-info">
+          <div>
+            <dt>Room</dt>
+            <dd>{chat.visibility === 'private' ? 'Private' : 'Public'}</dd>
+          </div>
+          {owner && (
+            <div>
+              <dt>Owner</dt>
+              <dd data-testid="room-owner">{owner.username}</dd>
+            </div>
+          )}
+          {admins.length > 0 && (
+            <div>
+              <dt>Admins</dt>
+              <dd data-testid="room-admins">{admins.map((a) => a.username).join(', ')}</dd>
+            </div>
+          )}
+        </dl>
+      )}
       <h3>
         Members{' '}
         <span className="muted">

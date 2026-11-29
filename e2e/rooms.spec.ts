@@ -63,7 +63,11 @@ test('create a room, find it in the catalog, edit its settings', async ({ browse
   await bob.page.getByLabel('Search rooms').fill(priv);
   await expect(bob.page.getByText(`No public rooms match “${priv}”.`)).toBeVisible();
 
-  // Alice renames the public room and changes its description from the settings dialog.
+  // Alice renames the public room and changes its description from the settings dialog. Being in
+  // the private room compacted the sidebar, so the public group is collapsed: expand it first.
+  const publicGroup = alice.page.getByRole('button', { name: /^Public rooms/ });
+  await expect(publicGroup).toHaveAttribute('aria-expanded', 'false');
+  await publicGroup.click();
   await alice.page.getByTestId('rooms-public').getByText(pub).click();
   await alice.page.getByRole('button', { name: 'Settings' }).click();
   const settings = alice.page.getByRole('dialog', { name: /Room settings/ });

@@ -14,16 +14,17 @@ import { GENERAL_ROOM, unreadLabel, type ChatSummary } from '@chat/shared';
 import { useCurrentUser, useLogout, useMeQuery } from './auth';
 import { useChats, useChatsSync, useInvitations, useUnreadSync, wasLeftOnPurpose } from './chats';
 import { Contacts } from './contacts/Contacts';
-import { ContactsSidebar } from './contacts/ContactsSidebar';
 import { useFriends, useFriendsSync } from './friends';
 import { PrivateRooms } from './rooms/PrivateRooms';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
+import { Sessions } from './pages/Sessions';
 import { ChatView } from './chat/ChatView';
 import { MemberList } from './chat/MemberList';
+import { ProfileMenu } from './ProfileMenu';
 import { RoomCatalog } from './rooms/RoomCatalog';
-import { RoomSidebar } from './rooms/RoomSidebar';
+import { Sidebar } from './sidebar/Sidebar';
 import { SocketProvider } from './socket';
-import { BrandMark, ThemeToggle } from './theme';
+import { BrandMark } from './theme';
 
 /** `/chats/:chatId` → that chat; `/` → `general`. Unknown or no-longer-accessible ids go home. */
 function ChatRoute({ chats }: { chats: ChatSummary[] }) {
@@ -79,7 +80,6 @@ function EmptyState() {
 }
 
 function Home() {
-  const user = useCurrentUser();
   const logout = useLogout();
   const chats = useChats();
   useChatsSync();
@@ -121,14 +121,9 @@ function Home() {
               </span>
             )}
           </NavLink>
+          <NavLink to="/sessions">Sessions</NavLink>
         </nav>
-        <ThemeToggle />
-        <span className="user-chip">
-          <span className="avatar" aria-hidden="true">
-            {user?.username.slice(0, 1)}
-          </span>
-          <span data-testid="current-user">{user?.username}</span>
-        </span>
+        <ProfileMenu />
         <button
           type="button"
           className="secondary"
@@ -146,12 +141,12 @@ function Home() {
               <Route path="rooms" element={<RoomCatalog />} />
               <Route path="private" element={<PrivateRooms chats={list} />} />
               <Route path="contacts" element={<Contacts />} />
+              <Route path="sessions" element={<Sessions />} />
               <Route path="chats/:chatId" element={<ChatRoute chats={list} />} />
               <Route path="*" element={<ChatRoute chats={list} />} />
             </Routes>
             <div className="side-column">
-              <RoomSidebar chats={list} />
-              <ContactsSidebar chats={list} />
+              <Sidebar chats={list} current={current} />
               {current && <MemberList key={`members-${current.id}`} chat={current} />}
             </div>
           </>

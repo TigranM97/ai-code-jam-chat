@@ -221,9 +221,97 @@ button.icon:hover:not(:disabled) {
   padding: 0.25rem 0.75rem 0.25rem 0.25rem;
   border-radius: 999px;
   background: var(--surface-2);
+  color: var(--text);
   border: 1px solid var(--border);
   font-weight: 600;
   font-size: 0.9rem;
+}
+button.user-chip:hover:not(:disabled),
+button.user-chip[aria-expanded='true'] {
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+.user-chip .caret {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.profile-menu {
+  position: relative;
+}
+.profile-popover {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 0.5rem);
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 16rem;
+  padding: 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.profile-who {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.profile-who .muted {
+  font-size: 0.82rem;
+}
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.profile-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.profile-item {
+  padding: 0.35rem 0.5rem;
+  margin: 0 -0.5rem;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 0.9rem;
+}
+.profile-item:hover {
+  background: var(--surface-2);
+  text-decoration: none;
+}
+.theme-picker {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.25rem;
+  padding: 0.2rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.theme-picker button {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.35rem 0.25rem;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+.theme-picker button:hover:not(:disabled) {
+  background: var(--surface);
+  color: var(--text);
+}
+.theme-picker button.selected {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow);
 }
 .avatar {
   display: inline-grid;
@@ -578,33 +666,84 @@ button.icon.small {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
 }
-.rooms-panel {
+/* Rooms + contacts: search, accordion sections, actions. Shares the column with the member list,
+   so it is capped while a chat is open (entering a room also collapses sections, see Sidebar). */
+.sidebar {
   flex: 0 1 auto;
-  max-height: 50%;
+  padding: 0.6rem 0 0.75rem;
+}
+.side-column:has(.members-panel) .sidebar {
+  max-height: 58%;
+}
+.sidebar-search {
+  padding: 0 0.75rem 0.4rem;
+}
+.sidebar-search input.search {
+  width: 100%;
+  padding: 0.35rem 0.6rem;
+  font-size: 0.88rem;
+}
+.sidebar-scroll {
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
 }
-.side-panel-head {
+.side-section + .side-section {
+  border-top: 1px solid var(--border);
+  margin-top: 0.3rem;
+  padding-top: 0.3rem;
+}
+.side-section-head {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  padding: 0 1rem;
-  margin-bottom: 0.25rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.75rem 0 0.5rem;
 }
-.side-panel-head h3 {
-  margin: 0;
-  font-size: 0.9rem;
-}
-.small-link {
-  font-size: 0.82rem;
-}
-.room-group h4 {
-  margin: 0.5rem 0 0.15rem;
-  padding: 0 1rem;
+button.side-section-toggle {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.3rem 0.5rem;
+  background: transparent;
+  color: var(--text-muted);
   font-size: 0.72rem;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
+  text-align: left;
+}
+button.side-section-toggle:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.side-section-toggle .chevron {
+  display: inline-block;
+  font-size: 0.7rem;
+  transition: transform 0.15s ease;
+}
+.side-section-toggle[aria-expanded='true'] .chevron {
+  transform: rotate(90deg);
+}
+.side-section-count {
+  font-weight: 500;
   color: var(--text-muted);
+}
+.side-section-toggle .unread-badge {
+  margin-left: auto;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.sidebar-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.6rem 1rem 0;
+}
+.small-link {
+  font-size: 0.82rem;
 }
 .room-list {
   list-style: none;
@@ -660,11 +799,6 @@ button.icon.small {
 .contact-list .tag + .unread-badge {
   margin-left: 0.35rem;
 }
-.contacts-panel {
-  flex: 0 1 auto;
-  max-height: 35%;
-  overflow-y: auto;
-}
 .contact-list a,
 .contact-list button {
   display: flex;
@@ -711,15 +845,35 @@ button.icon.small {
   font-size: 0.88rem;
   font-weight: 500;
 }
-.create-room {
-  margin: 0.75rem 1rem 0;
-  padding: 0.4rem 0.8rem;
-  font-size: 0.88rem;
-}
-
 /* ---------- Members + presence ---------- */
+.room-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0 1rem 0.6rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+.room-info div {
+  display: flex;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.room-info dt {
+  flex: none;
+  width: 3.75rem;
+  color: var(--text-muted);
+}
+.room-info dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
 .members-panel {
   flex: 1 1 auto;
+  min-height: 12rem;
   display: flex;
   flex-direction: column;
   min-height: 0;

@@ -92,6 +92,31 @@ export function ThemeToggle({ className }: { className?: string }) {
   );
 }
 
+const THEME_LABEL: Record<ThemeChoice, string> = { system: 'System', light: 'Light', dark: 'Dark' };
+
+/** Segmented System / Light / Dark choice (used in the profile menu). */
+export function ThemePicker() {
+  const [choice, setChoice] = useState<ThemeChoice>(readChoice);
+  useEffect(() => apply(choice), [choice]);
+  return (
+    <div className="theme-picker" role="radiogroup" aria-label="Theme">
+      {ORDER.map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="radio"
+          aria-checked={choice === c}
+          className={choice === c ? 'selected' : undefined}
+          onClick={() => setChoice(c)}
+        >
+          {ICONS[c]}
+          {THEME_LABEL[c]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function BrandMark() {
   return (
     <span className="brand">
