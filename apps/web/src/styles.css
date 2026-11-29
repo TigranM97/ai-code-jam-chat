@@ -633,6 +633,33 @@ button.icon.small {
 .room-list a span {
   color: var(--text-muted);
 }
+.room-list a[data-testid='room-link'] {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.room-list a .room-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: inherit;
+}
+.room-list a .room-name span {
+  color: var(--text-muted);
+}
+.room-list .unread-badge,
+.room-list a span.unread-badge {
+  flex: none;
+  margin-left: auto;
+  color: var(--accent-text);
+}
+.room-list a:has(.unread-badge) {
+  font-weight: 700;
+}
+.contact-list .tag + .unread-badge {
+  margin-left: 0.35rem;
+}
 .contacts-panel {
   flex: 0 1 auto;
   max-height: 35%;

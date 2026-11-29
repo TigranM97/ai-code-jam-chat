@@ -88,6 +88,29 @@ export interface ChatSummary {
   role: 'owner' | 'admin' | 'member';
   /** DMs only; null for rooms. */
   dm: DmInfo | null;
+  /** Unread messages from others (§2.7), capped at UNREAD_CAP. */
+  unread: number;
+  /** Newest message this user has read here; null if none yet. */
+  lastReadMessageId: number | null;
+}
+
+/** Unread counts stop at this value; the UI shows it as "99+". */
+export const UNREAD_CAP = 100;
+
+/** "99+" style label for an unread count. */
+export function unreadLabel(n: number): string {
+  return n >= UNREAD_CAP ? `${UNREAD_CAP - 1}+` : String(n);
+}
+
+/** Socket `chat:read` payload: the user has seen `chatId` up to `messageId`. */
+export const markReadSchema = z.object({ chatId: idSchema, messageId: idSchema });
+export type MarkReadRequest = z.input<typeof markReadSchema>;
+
+/** Live `chat:unread` event: a chat's unread state for this user changed (e.g. read in another tab). */
+export interface UnreadEvent {
+  chatId: number;
+  unread: number;
+  lastReadMessageId: number | null;
 }
 
 /** GET /api/chats — chats the signed-in user can open. */

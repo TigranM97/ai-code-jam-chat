@@ -1,18 +1,23 @@
-import { useEffect } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
-import type {
-  ChatListResponse,
-  ChatSummary,
-  CreateRoomRequest,
-  DmResponse,
-  InvitationListResponse,
-  InviteRequest,
-  RoomCatalogResponse,
-  RoomResponse,
-  UpdateRoomRequest,
+import {
+  UNREAD_CAP,
+  type ChatListResponse,
+  type ChatSummary,
+  type CreateRoomRequest,
+  type DmResponse,
+  type InvitationListResponse,
+  type InviteRequest,
+  type MessageDeletedEvent,
+  type MessageDto,
+  type RoomCatalogResponse,
+  type RoomResponse,
+  type UnreadEvent,
+  type UpdateRoomRequest,
 } from '@chat/shared';
 import { api } from './api';
+import { useCurrentUser } from './auth';
 import { useSocket } from './socket';
 
 export const chatKeys = {
@@ -62,6 +67,108 @@ export function useChatsSync(): void {
       socket.off('connect', onConnect);
     };
   }, [socket, qc]);
+}
+
+/** Whether this tab is visible (a chat open in a hidden tab is not being read). */
+export function useDocumentVisible(): boolean {
+  const [visible, setVisible] = useState(() => document.visibilityState === 'visible');
+  useEffect(() => {
+    const update = () => setVisible(document.visibilityState === 'visible');
+    document.addEventListener('visibilitychange', update);
+    return () => document.removeEventListener('visibilitychange', update);
+  }, []);
+  return visible;
+}
+
+function patchChat(qc: QueryClient, chatId: number, fn: (c: ChatSummary) => ChatSummary): void {
+  qc.setQueryData<ChatListResponse>(chatKeys.list, (prev) =>
+    prev ? { chats: prev.chats.map((c) => (c.id === chatId ? fn(c) : c)) } : prev,
+  );
+}
+
+/**
+ * Keeps the unread counts in the cached chat list live (§2.7): new messages from others count up
+ * unless the chat is open in this visible tab (ChatView marks those read), own messages mean the
+ * chat is read, deleting an unread message counts down, and `chat:unread` (a read in any tab)
+ * sets the server's state. The list refetch on `chats:changed`/reconnect resets to exact counts.
+ */
+export function useUnreadSync(openChatId: number | null): void {
+  const qc = useQueryClient();
+  const { socket } = useSocket();
+  const myId = useCurrentUser()?.id;
+  const open = useRef(openChatId);
+  open.current = openChatId;
+  useEffect(() => {
+    if (!socket || myId === undefined) return;
+    const onNew = (m: MessageDto) => {
+      if (m.author?.id === myId) {
+        patchChat(qc, m.chatId, (c) => ({
+          ...c,
+          unread: 0,
+          lastReadMessageId: Math.max(c.lastReadMessageId ?? 0, m.id),
+        }));
+        return;
+      }
+      if (open.current === m.chatId && document.visibilityState === 'visible') return;
+      patchChat(qc, m.chatId, (c) =>
+        m.id > (c.lastReadMessageId ?? 0) ? { ...c, unread: Math.min(c.unread + 1, UNREAD_CAP) } : c,
+      );
+    };
+    const onDeleted = (e: MessageDeletedEvent) => {
+      patchChat(qc, e.chatId, (c) =>
+        // At the cap the real count is unknown, so leave it.
+        e.messageId > (c.lastReadMessageId ?? 0) && c.unread > 0 && c.unread < UNREAD_CAP
+          ? { ...c, unread: c.unread - 1 }
+          : c,
+      );
+    };
+    const onUnread = (e: UnreadEvent) => {
+      patchChat(qc, e.chatId, (c) =>
+        (e.lastReadMessageId ?? 0) < (c.lastReadMessageId ?? 0)
+          ? c
+          : { ...c, unread: e.unread, lastReadMessageId: e.lastReadMessageId },
+      );
+    };
+    socket.on('message:new', onNew);
+    socket.on('message:deleted', onDeleted);
+    socket.on('chat:unread', onUnread);
+    return () => {
+      socket.off('message:new', onNew);
+      socket.off('message:deleted', onDeleted);
+      socket.off('chat:unread', onUnread);
+    };
+  }, [socket, qc, myId]);
+}
+
+/** Delay before telling the server a chat was read; new messages meanwhile go in the same report. */
+const MARK_READ_DELAY_MS = 300;
+
+/**
+ * Marks the open chat read up to its newest loaded message while this tab is visible, so its
+ * unread indicator clears on open and stays cleared (§2.7). Reports are throttled, not debounced,
+ * so a busy chat still gets them.
+ */
+export function useMarkRead(chat: ChatSummary, newestId: number | null): void {
+  const qc = useQueryClient();
+  const { socket, connected } = useSocket();
+  const visible = useDocumentVisible();
+  const newest = useRef(newestId);
+  newest.current = newestId;
+  const behind = newestId !== null && (newestId > (chat.lastReadMessageId ?? 0) || chat.unread > 0);
+  useEffect(() => {
+    if (!socket || !connected || !visible || !behind) return;
+    const t = setTimeout(() => {
+      const messageId = newest.current;
+      if (messageId === null) return;
+      patchChat(qc, chat.id, (c) => ({
+        ...c,
+        unread: 0,
+        lastReadMessageId: Math.max(c.lastReadMessageId ?? 0, messageId),
+      }));
+      socket.emit('chat:read', { chatId: chat.id, messageId }, () => {});
+    }, MARK_READ_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [socket, connected, visible, behind, chat.id, qc]);
 }
 
 /**

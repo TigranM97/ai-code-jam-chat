@@ -9,7 +9,7 @@ import {
 } from '@chat/shared';
 import { api } from '../api';
 import { useCurrentUser } from '../auth';
-import { chatLabel } from '../chats';
+import { chatLabel, useMarkRead } from '../chats';
 import { LeaveRoomDialog, RoomSettingsDialog } from '../rooms/RoomDialogs';
 import { useSocket } from '../socket';
 import { Composer, type ComposerMode } from './Composer';
@@ -72,6 +72,7 @@ export function ChatView({ chat }: { chat: ChatSummary }) {
 
   const [mode, setMode] = useState<ComposerMode>(null);
   const [deleting, setDeleting] = useState<MessageDto | null>(null);
+  useMarkRead(chat, messages.at(-1)?.id ?? null);
 
   // Live messages, edits and deletes + a resync on every (re)connect. The server subscribes the
   // socket to the chat during the handshake, so fetching after `connect` leaves no gap.

@@ -92,6 +92,15 @@ export async function createMessage(
     data: { chatId: input.chatId, authorId: input.authorId, text: input.text, replyToId },
     select: messageSelect,
   });
+  // Writing in a chat means you have read it: the author's read position moves to their message.
+  await db.chatMember.updateMany({
+    where: {
+      chatId: input.chatId,
+      userId: input.authorId,
+      OR: [{ lastReadMessageId: null }, { lastReadMessageId: { lt: row.id } }],
+    },
+    data: { lastReadMessageId: row.id },
+  });
   return { ok: true, data: toMessageDto(row) };
 }
 

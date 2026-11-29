@@ -1,5 +1,6 @@
 import { GENERAL_ROOM, type ChatSummary, type DmFrozenReason, type DmInfo } from '@chat/shared';
 import type { Db } from '../db.js';
+import { newestMessageId, unreadStates } from './unread.js';
 
 // The one place that decides who can see a chat: membership in `chat_members`. Room bans and
 // removals delete the membership row; DMs stay readable when frozen (ban or ended friendship),
@@ -18,10 +19,11 @@ export async function generalChatId(db: Db): Promise<number> {
   return (await db.chat.findUniqueOrThrow({ where, select: { id: true } })).id;
 }
 
-/** Every new user starts as a member of `general`. */
+/** Every new user starts as a member of `general` (its old history doesn't count as unread). */
 export async function joinGeneral(db: Db, userId: number): Promise<void> {
   const chatId = await generalChatId(db);
-  await db.chatMember.createMany({ data: [{ chatId, userId }], skipDuplicates: true });
+  const lastReadMessageId = await newestMessageId(db, chatId);
+  await db.chatMember.createMany({ data: [{ chatId, userId, lastReadMessageId }], skipDuplicates: true });
 }
 
 const summarySelect = {
@@ -31,17 +33,29 @@ const summarySelect = {
 
 type SummaryRow = {
   role: ChatSummary['role'];
-  chat: Omit<ChatSummary, 'role' | 'dm'>;
+  chat: Omit<ChatSummary, 'role' | 'dm' | 'unread' | 'lastReadMessageId'>;
 };
 
-/** Adds DM info (peer, freeze) to the rows that are DMs. */
+/** Adds DM info (peer, freeze) to the rows that are DMs, and every chat's unread state. */
 async function toSummaries(db: Db, userId: number, rows: SummaryRow[]): Promise<ChatSummary[]> {
-  const dms = await dmInfos(
-    db,
-    userId,
-    rows.filter((r) => r.chat.type === 'dm').map((r) => r.chat.id),
-  );
-  return rows.map(({ role, chat }) => ({ ...chat, role, dm: dms.get(chat.id) ?? null }));
+  const [dms, unread] = await Promise.all([
+    dmInfos(
+      db,
+      userId,
+      rows.filter((r) => r.chat.type === 'dm').map((r) => r.chat.id),
+    ),
+    unreadStates(
+      db,
+      userId,
+      rows.map((r) => r.chat.id),
+    ),
+  ]);
+  return rows.map(({ role, chat }) => ({
+    ...chat,
+    role,
+    dm: dms.get(chat.id) ?? null,
+    ...(unread.get(chat.id) ?? { unread: 0, lastReadMessageId: null }),
+  }));
 }
 
 /**

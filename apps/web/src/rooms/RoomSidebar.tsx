@@ -1,7 +1,17 @@
 import { useState } from 'react';
 import { Link, NavLink } from 'react-router';
-import type { ChatSummary } from '@chat/shared';
+import { unreadLabel, type ChatSummary } from '@chat/shared';
 import { CreateRoomDialog } from './RoomDialogs';
+
+/** Unread-message count next to a room or contact (§2.7); nothing when there are none. */
+export function UnreadBadge({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span className="badge unread-badge" data-testid="unread" aria-label={`${unreadLabel(count)} unread`}>
+      {unreadLabel(count)}
+    </span>
+  );
+}
 
 /** Rooms the user belongs to, grouped public / private, plus "Create room". */
 export function RoomSidebar({ chats }: { chats: ChatSummary[] }) {
@@ -28,8 +38,15 @@ export function RoomSidebar({ chats }: { chats: ChatSummary[] }) {
               <ul className="room-list" data-testid={`rooms-${g.title.split(' ')[0]!.toLowerCase()}`}>
                 {g.items.map((c) => (
                   <li key={c.id}>
-                    <NavLink to={`/chats/${c.id}`} data-testid="room-link">
-                      <span aria-hidden="true">#</span> {c.name}
+                    <NavLink to={`/chats/${c.id}`} data-testid="room-link" data-room={c.name}>
+                      {({ isActive }) => (
+                        <>
+                          <span className="room-name">
+                            <span aria-hidden="true">#</span> {c.name}
+                          </span>
+                          {!isActive && <UnreadBadge count={c.unread} />}
+                        </>
+                      )}
                     </NavLink>
                   </li>
                 ))}

@@ -5,6 +5,7 @@ import {
   SOCKET_UNAUTHORIZED,
   deleteMessageSchema,
   editMessageSchema,
+  markReadSchema,
   sendMessageSchema,
   type Ack,
   type ClientToServerEvents,
@@ -17,6 +18,7 @@ import { authenticate, SESSION_COOKIE } from '../auth/sessions.js';
 import { accessibleChats } from '../chat/access.js';
 import { friendIdsOf } from '../chat/friends.js';
 import { ChatQueue, createMessage, deleteMessage, editMessage, liveMessageChatId } from '../chat/messages.js';
+import { markRead } from '../chat/unread.js';
 import type { PresenceTracker } from './presence.js';
 
 /** How often idle tabs are checked for the online → AFK transition (spec: visible within 2s). */
@@ -245,6 +247,17 @@ export function attachRealtime(app: FastifyInstance, presence: PresenceTracker):
           return { ok: true, data: null };
         }),
       ),
+    );
+
+    socket.on(
+      'chat:read',
+      handle('chat:read', markReadSchema, 'Could not mark the chat as read', async (p) => {
+        const state = await markRead(app.db, user.id, p.chatId, p.messageId);
+        if (!state) return { ok: false, error: 'Chat not found' };
+        // Every tab of this user updates its badge (the chat may be read in another tab).
+        io.to(rooms.user(user.id)).emit('chat:unread', state);
+        return { ok: true, data: state };
+      }),
     );
   });
 

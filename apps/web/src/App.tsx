@@ -9,9 +9,10 @@ import {
   useNavigate,
   useParams,
 } from 'react-router';
-import { GENERAL_ROOM, type ChatSummary } from '@chat/shared';
+import { useEffect } from 'react';
+import { GENERAL_ROOM, unreadLabel, type ChatSummary } from '@chat/shared';
 import { useCurrentUser, useLogout, useMeQuery } from './auth';
-import { useChats, useChatsSync, useInvitations, wasLeftOnPurpose } from './chats';
+import { useChats, useChatsSync, useInvitations, useUnreadSync, wasLeftOnPurpose } from './chats';
 import { Contacts } from './contacts/Contacts';
 import { ContactsSidebar } from './contacts/ContactsSidebar';
 import { useFriends, useFriendsSync } from './friends';
@@ -85,6 +86,11 @@ function Home() {
   const chatId = useMatch('/chats/:chatId')?.params.chatId;
   const list = chats.data?.chats;
   const current = list?.find((c) => String(c.id) === chatId);
+  useUnreadSync(current?.id ?? null);
+  const totalUnread = list?.reduce((n, c) => n + (c.id === current?.id ? 0 : c.unread), 0) ?? 0;
+  useEffect(() => {
+    document.title = totalUnread > 0 ? `(${unreadLabel(totalUnread)}) Chat` : 'Chat';
+  }, [totalUnread]);
   const pendingInvites = useInvitations().data?.invitations.length ?? 0;
   useFriendsSync();
   const friendRequests = useFriends().data?.incoming.length ?? 0;

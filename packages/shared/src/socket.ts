@@ -4,9 +4,11 @@
 import type {
   DeleteMessageRequest,
   EditMessageRequest,
+  MarkReadRequest,
   MessageDeletedEvent,
   MessageDto,
   SendMessageRequest,
+  UnreadEvent,
 } from './chat.js';
 import type { PresenceUpdate } from './presence.js';
 
@@ -39,6 +41,8 @@ export interface ServerToClientEvents {
   'invitations:changed': () => void;
   /** The user's friends or friend requests changed: refetch GET /api/friends. */
   'friends:changed': () => void;
+  /** The user's read position in a chat moved (read in some tab): new unread state. */
+  'chat:unread': (e: UnreadEvent) => void;
 }
 
 /** Events clients emit to the server. */
@@ -49,6 +53,11 @@ export interface ClientToServerEvents {
   'message:edit': (req: EditMessageRequest, ack: (res: Ack<MessageDto>) => void) => void;
   /** Deletes a message (author, or a room admin/owner in their room). */
   'message:delete': (req: DeleteMessageRequest, ack: (res: Ack<null>) => void) => void;
+  /**
+   * The user has seen a chat up to a message (it is open in a visible tab). Moves the read
+   * position forward only; the user's tabs get `chat:unread`.
+   */
+  'chat:read': (req: MarkReadRequest, ack: (res: Ack<UnreadEvent>) => void) => void;
   /** The user interacted with this tab (throttled to ACTIVITY_REPORT_MS by the client). */
   'presence:activity': () => void;
 }

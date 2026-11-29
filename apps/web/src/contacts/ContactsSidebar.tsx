@@ -3,6 +3,7 @@ import type { ChatSummary, PresenceStatus } from '@chat/shared';
 import { useOpenDm } from '../chats';
 import { errorsFrom } from '../forms';
 import { useFriends } from '../friends';
+import { UnreadBadge } from '../rooms/RoomSidebar';
 import { STATUS_LABEL } from './Contacts';
 
 interface Entry {
@@ -55,7 +56,7 @@ export function ContactsSidebar({ chats }: { chats: ChatSummary[] }) {
       {entries.length === 0 && <p className="muted side-empty">Add friends to message them.</p>}
       <ul className="room-list contact-list" data-testid="contacts">
         {entries.map((e) => {
-          const body = (
+          const body = (isActive: boolean) => (
             <>
               {e.status ? (
                 <span
@@ -69,19 +70,20 @@ export function ContactsSidebar({ chats }: { chats: ChatSummary[] }) {
               )}
               <span className="contact-name">{e.name}</span>
               {e.chat?.dm?.frozen && <span className="tag">read-only</span>}
+              {e.chat && !isActive && <UnreadBadge count={e.chat.unread} />}
             </>
           );
           return (
             <li key={e.key} data-testid="contact" data-username={e.name}>
               {e.chat ? (
-                <NavLink to={`/chats/${e.chat.id}`}>{body}</NavLink>
+                <NavLink to={`/chats/${e.chat.id}`}>{({ isActive }) => body(isActive)}</NavLink>
               ) : (
                 <button
                   type="button"
                   disabled={open.isPending}
                   onClick={() => e.friendId !== null && open.mutate(e.friendId)}
                 >
-                  {body}
+                  {body(false)}
                 </button>
               )}
             </li>
