@@ -1,5 +1,5 @@
 // Database schema. Tables/columns are snake_case in Postgres, camelCase in TS.
-// More tables (chats, messages, members, bans, friends, attachments) are added with their features.
+// Attachments are added in Phase 3.
 
 generator client {
   provider     = "prisma-client"
@@ -20,8 +20,183 @@ model User {
   passwordHash String    @map("password_hash")
   createdAt    DateTime  @default(now()) @map("created_at")
   sessions     Session[]
+  messages     Message[]
+
+  ownedRooms          Chat[]           @relation("RoomOwner")
+  memberships         ChatMember[]
+  roomBans            RoomBan[]        @relation("RoomBanned")
+  roomBansIssued      RoomBan[]        @relation("RoomBannedBy")
+  invitations         RoomInvitation[] @relation("Invitee")
+  invitationsSent     RoomInvitation[] @relation("Inviter")
+  friendRequestsSent  FriendRequest[]  @relation("RequestFrom")
+  friendRequestsInbox FriendRequest[]  @relation("RequestTo")
+  friendshipsLow      Friendship[]     @relation("FriendLow")
+  friendshipsHigh     Friendship[]     @relation("FriendHigh")
+  bansIssued          UserBan[]        @relation("Blocker")
+  bansReceived        UserBan[]        @relation("Blocked")
 
   @@map("users")
+}
+
+enum ChatType {
+  room
+  dm
+
+  @@map("chat_type")
+}
+
+enum RoomVisibility {
+  public
+  private
+
+  @@map("room_visibility")
+}
+
+enum MemberRole {
+  owner
+  admin
+  member
+
+  @@map("member_role")
+}
+
+/// A room or a personal dialog (DM = chat with exactly two fixed members, no admins).
+model Chat {
+  id          Int              @id @default(autoincrement())
+  type        ChatType
+  /// Room name as entered; null for DMs.
+  name        String?
+  /// lower(name): room names are unique case-insensitively. Null for DMs.
+  nameKey     String?          @unique @map("name_key")
+  description String           @default("")
+  /// Rooms only; null for DMs.
+  visibility  RoomVisibility?
+  /// Room owner (also a member with role `owner`). Null for DMs and the system `general` room.
+  /// Restrict: deleting an account must delete its rooms (and their files) first.
+  ownerId     Int?             @map("owner_id")
+  owner       User?            @relation("RoomOwner", fields: [ownerId], references: [id], onDelete: Restrict)
+  /// DMs only: "<lowerUserId>:<higherUserId>", so each pair has at most one dialog.
+  dmKey       String?          @unique @map("dm_key")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  messages    Message[]
+  members     ChatMember[]
+  bans        RoomBan[]
+  invitations RoomInvitation[]
+
+  @@index([visibility])
+  @@map("chats")
+}
+
+/// Membership in a room or DM. In DMs both members have role `member`.
+model ChatMember {
+  chatId            Int        @map("chat_id")
+  chat              Chat       @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  userId            Int        @map("user_id")
+  user              User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role              MemberRole @default(member)
+  joinedAt          DateTime   @default(now()) @map("joined_at")
+  /// Newest message this member has seen; unread = messages with a greater id.
+  lastReadMessageId BigInt?    @map("last_read_message_id")
+
+  @@id([chatId, userId])
+  @@index([userId])
+  @@map("chat_members")
+}
+
+/// Room ban list. Removing a member is a ban (§2.4.8); unbanning deletes the row.
+model RoomBan {
+  chatId     Int      @map("chat_id")
+  chat       Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  userId     Int      @map("user_id")
+  user       User     @relation("RoomBanned", fields: [userId], references: [id], onDelete: Cascade)
+  /// Null if the admin's account was deleted.
+  bannedById Int?     @map("banned_by_id")
+  bannedBy   User?    @relation("RoomBannedBy", fields: [bannedById], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@id([chatId, userId])
+  @@map("room_bans")
+}
+
+/// Pending invitation to a private room; deleted when accepted or declined.
+model RoomInvitation {
+  id        Int      @id @default(autoincrement())
+  chatId    Int      @map("chat_id")
+  chat      Chat     @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  inviteeId Int      @map("invitee_id")
+  invitee   User     @relation("Invitee", fields: [inviteeId], references: [id], onDelete: Cascade)
+  inviterId Int?     @map("inviter_id")
+  inviter   User?    @relation("Inviter", fields: [inviterId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([chatId, inviteeId])
+  @@index([inviteeId])
+  @@map("room_invitations")
+}
+
+/// Pending friend request; deleted when accepted, declined or cancelled.
+model FriendRequest {
+  id        Int      @id @default(autoincrement())
+  fromId    Int      @map("from_id")
+  from      User     @relation("RequestFrom", fields: [fromId], references: [id], onDelete: Cascade)
+  toId      Int      @map("to_id")
+  to        User     @relation("RequestTo", fields: [toId], references: [id], onDelete: Cascade)
+  /// Optional note from the sender.
+  text      String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@unique([fromId, toId])
+  @@index([toId])
+  @@map("friend_requests")
+}
+
+/// One row per friendship, stored as an ordered pair (userLowId < userHighId, CHECK in SQL).
+model Friendship {
+  userLowId  Int      @map("user_low_id")
+  userLow    User     @relation("FriendLow", fields: [userLowId], references: [id], onDelete: Cascade)
+  userHighId Int      @map("user_high_id")
+  userHigh   User     @relation("FriendHigh", fields: [userHighId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@id([userLowId, userHighId])
+  @@index([userHighId])
+  @@map("friendships")
+}
+
+/// User-to-user ban (§2.3.5): directional; either direction blocks DMs and friend requests.
+model UserBan {
+  blockerId Int      @map("blocker_id")
+  blocker   User     @relation("Blocker", fields: [blockerId], references: [id], onDelete: Cascade)
+  blockedId Int      @map("blocked_id")
+  blocked   User     @relation("Blocked", fields: [blockedId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@id([blockerId, blockedId])
+  @@index([blockedId])
+  @@map("user_bans")
+}
+
+model Message {
+  id        BigInt    @id @default(autoincrement())
+  chatId    Int       @map("chat_id")
+  chat      Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  /// Null once the author's account is deleted ("Deleted user").
+  authorId  Int?      @map("author_id")
+  author    User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  /// Emptied when the message is deleted.
+  text      String
+  replyToId BigInt?   @map("reply_to_id")
+  replyTo   Message?  @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies   Message[] @relation("Replies")
+  createdAt DateTime  @default(now()) @map("created_at")
+  editedAt  DateTime? @map("edited_at")
+  /// Soft delete: the row stays (text wiped) so replies can show "message deleted"; it is left
+  /// out of history.
+  deletedAt DateTime? @map("deleted_at")
+
+  /// History pages: WHERE chat_id = ? AND id < ? ORDER BY id DESC.
+  @@index([chatId, id])
+  @@map("messages")
 }
 
 model Session {

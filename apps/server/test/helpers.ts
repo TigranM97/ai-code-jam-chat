@@ -1,4 +1,7 @@
 import type { FastifyInstance } from 'fastify';
+import { io as connect, type Socket } from 'socket.io-client';
+import type { ClientToServerEvents, ServerToClientEvents } from '@chat/shared';
+import { SESSION_COOKIE } from '../src/auth/sessions.js';
 import { buildApp } from '../src/app.js';
 import { createDb, type Db } from '../src/db.js';
 import { testDatabaseUrl } from './prepare-db.js';
@@ -23,4 +26,40 @@ export async function createTestApp(db: Db): Promise<FastifyInstance> {
   const app = await buildApp({ db, webDist: '/nonexistent' });
   await app.ready();
   return app;
+}
+
+export type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
+
+/** Starts the app on a random port (needed for Socket.IO); returns its base URL. */
+export async function listen(app: FastifyInstance): Promise<string> {
+  await app.listen({ port: 0, host: '127.0.0.1' });
+  const addr = app.server.address();
+  if (!addr || typeof addr === 'string') throw new Error('no address');
+  return `http://127.0.0.1:${addr.port}`;
+}
+
+/** Registers `username` (password `Password-123`) and returns the session cookie value. */
+export async function signUp(app: FastifyInstance, username: string): Promise<string> {
+  const res = await app.inject({
+    method: 'POST',
+    url: '/api/auth/register',
+    payload: { email: `${username}@example.com`, username, password: 'Password-123' },
+  });
+  const sid = res.cookies.find((c) => c.name === SESSION_COOKIE)?.value;
+  if (!sid) throw new Error(`register failed: ${res.statusCode} ${res.body}`);
+  return sid;
+}
+
+/** Opens a socket and waits until it is connected. Disconnect it in afterEach. */
+export async function connectSocket(url: string, sid: string): Promise<ClientSocket> {
+  const s: ClientSocket = connect(url, {
+    transports: ['websocket'],
+    reconnection: false,
+    extraHeaders: { cookie: `${SESSION_COOKIE}=${sid}` },
+  });
+  await new Promise<void>((resolve, reject) => {
+    s.once('connect', resolve);
+    s.once('connect_error', reject);
+  });
+  return s;
 }

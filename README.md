@@ -45,7 +45,7 @@ Postgres is published on **5433** (not 5432) so it doesn't clash with a locally 
 
 | Command                                 | Does                                                                            |
 | --------------------------------------- | ------------------------------------------------------------------------------- |
-| `npm run dev`                           | Server (tsx watch) + Vite dev server with proxy to the API                      |
+| `npm run dev`                           | Server (node --watch) + Vite dev server with proxy to the API                   |
 | `npm run build`                         | Build web → `apps/web/dist`, bundle server → `apps/server/dist`                 |
 | `npm start`                             | Run the built server (serves the built web app)                                 |
 | `npm test`                              | Server integration tests (Vitest) against the `chat_test` database              |
