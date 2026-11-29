@@ -19,7 +19,7 @@ async function browserFor(browser: Browser, name: string): Promise<Page> {
   return context.newPage();
 }
 
-test('delete account: owned rooms go for everyone, messages elsewhere stay as "Deleted user"', async ({
+test('delete account: owned rooms go for everyone, messages and files elsewhere stay as "Deleted user"', async ({
   browser,
 }) => {
   const alice = unique();
@@ -38,6 +38,14 @@ test('delete account: owned rooms go for everyone, messages elsewhere stay as "D
   await a.getByLabel('Message').fill(text);
   await a.getByLabel('Message').press('Enter');
   await expect(a.getByTestId('message').filter({ hasText: text })).toBeVisible();
+  // ...and uploads a file there.
+  await a.getByTestId('file-input').setInputFiles({
+    name: `farewell-${alice}.txt`,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('so long'),
+  });
+  await a.getByRole('button', { name: 'Send' }).click();
+  await expect(a.getByTestId('attachment-file').filter({ hasText: `farewell-${alice}.txt` })).toBeVisible();
   await b.goto(`/chats/${owned.id}`);
   await expect(b.getByTestId('chat-title')).toContainText(`own-${alice}`);
 
@@ -65,6 +73,17 @@ test('delete account: owned rooms go for everyone, messages elsewhere stay as "D
   const message = b.getByTestId('message').filter({ hasText: text });
   await expect(message).toBeVisible();
   await expect(message.locator('.message-author')).toHaveText('Deleted user');
+  // Their file there stays downloadable for members.
+  const fileMsg = b.getByTestId('message').filter({ hasText: `farewell-${alice}.txt` });
+  await expect(fileMsg.locator('.message-author')).toHaveText('Deleted user');
+  const [download] = await Promise.all([
+    b.waitForEvent('download'),
+    fileMsg.getByRole('link', { name: 'Download' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe(`farewell-${alice}.txt`);
+  const chunks: Buffer[] = [];
+  for await (const c of await download.createReadStream()) chunks.push(c as Buffer);
+  expect(Buffer.concat(chunks).toString()).toBe('so long');
 
   // The account is gone: signing in fails.
   await a.getByLabel('Email').fill(`${alice}@example.com`);

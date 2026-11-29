@@ -174,7 +174,7 @@ describe('DELETE /api/account', () => {
     const ownedPrivate = await room(sidA, 'private');
     await join(sidB, ownedPublic);
     await uploadFile(sidA, ownedPublic, 'alice-own.txt');
-    await uploadFile(sidB, ownedPublic, 'bob-in-alice-room.txt');
+    const bobsFileThere = await uploadFile(sidB, ownedPublic, 'bob-in-alice-room.txt');
     await uploadFile(sidA, ownedPrivate, 'alice-private.txt');
     await send(bob, ownedPublic, 'hello in alice room');
 
@@ -195,6 +195,8 @@ describe('DELETE /api/account', () => {
     const membersLeft = membersChangedFor(bob, bobsRoom);
     expect((await deleteAccount(sidA)).statusCode).toBe(204);
     await Promise.all([roomGone, membersLeft]);
+    // Even the uploader of a file in a deleted room can't get it any more.
+    expect((await req(sidB, 'GET', `/api/attachments/${bobsFileThere.attachment!.id}`)).statusCode).toBe(404);
 
     // Owned rooms: gone with messages, attachments and files.
     expect(await db.chat.count({ where: { id: { in: [ownedPublic, ownedPrivate] } } })).toBe(0);
