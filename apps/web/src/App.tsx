@@ -16,7 +16,8 @@ import { useChats, useChatsSync, useInvitations, useUnreadSync, wasLeftOnPurpose
 import { Contacts } from './contacts/Contacts';
 import { useFriends, useFriendsSync } from './friends';
 import { PrivateRooms } from './rooms/PrivateRooms';
-import { LoginPage, RegisterPage } from './pages/AuthPages';
+import { Account } from './pages/Account';
+import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from './pages/AuthPages';
 import { Sessions } from './pages/Sessions';
 import { ChatView } from './chat/ChatView';
 import { MemberList } from './chat/MemberList';
@@ -142,6 +143,7 @@ function Home() {
               <Route path="private" element={<PrivateRooms chats={list} />} />
               <Route path="contacts" element={<Contacts />} />
               <Route path="sessions" element={<Sessions />} />
+              <Route path="account" element={<Account />} />
               <Route path="chats/:chatId" element={<ChatRoute chats={list} />} />
               <Route path="*" element={<ChatRoute chats={list} />} />
             </Routes>
@@ -207,7 +209,10 @@ export function App() {
       <Route element={<GuestOnly />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       </Route>
+      {/* Works signed in or not: the link comes from an email. */}
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<RequireAuth />}>
         <Route path="*" element={<Home />} />
       </Route>

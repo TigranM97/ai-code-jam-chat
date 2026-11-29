@@ -40,6 +40,8 @@ npm run dev                               # server :3000 (watch) + Vite :5173 (o
 ```
 
 Postgres is published on **5433** (not 5432) so it doesn't clash with a locally installed Postgres.
+Password-reset emails go to Mailpit (SMTP on `localhost:1025`, inbox on http://localhost:8025); without
+`SMTP_HOST` in `.env` the server writes the email, link included, to its log instead.
 
 ### Scripts (repo root)
 
@@ -52,7 +54,7 @@ Postgres is published on **5433** (not 5432) so it doesn't clash with a locally 
 | `npm run e2e`                           | Playwright E2E against a production build on :3100 with the `chat_e2e` database |
 | `npm run typecheck` / `lint` / `format` | Type check, ESLint, Prettier                                                    |
 
-Tests need the compose `db` service running (`docker compose up -d db`); they create and migrate their own databases. First E2E run: `npx playwright install chromium`.
+Tests need the compose `db` service running (`docker compose up -d db`); they create and migrate their own databases. E2E also needs `mailpit` (the password-reset spec reads its API). First E2E run: `npx playwright install chromium`.
 
 ### Database
 

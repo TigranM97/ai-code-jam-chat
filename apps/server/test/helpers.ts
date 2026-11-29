@@ -8,6 +8,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from '@chat/shared';
 import { SESSION_COOKIE } from '../src/auth/sessions.js';
 import { buildApp } from '../src/app.js';
 import { createDb, type Db } from '../src/db.js';
+import type { MailMessage, Mailer } from '../src/mail/mailer.js';
 import { testDatabaseUrl } from './prepare-db.js';
 
 /** One Prisma client per test file, pointed at the migrated `chat_test` database. */
@@ -29,12 +30,43 @@ export async function resetDb(db: Db): Promise<void> {
  * App without static web serving and with a fresh temporary uploads directory (`app.files.dir`);
  * use `app.inject()` for HTTP requests.
  */
-export async function createTestApp(db: Db): Promise<FastifyInstance> {
+export async function createTestApp(db: Db, opts: { mailer?: Mailer } = {}): Promise<FastifyInstance> {
   const uploadsDir = path.join(os.tmpdir(), 'chat-test-uploads', randomUUID());
-  const app = await buildApp({ db, webDist: '/nonexistent', uploadsDir });
+  const app = await buildApp({
+    db,
+    webDist: '/nonexistent',
+    uploadsDir,
+    mailer: opts.mailer ?? new CaptureMailer(),
+  });
   app.addHook('onClose', () => rm(uploadsDir, { recursive: true, force: true }));
   await app.ready();
   return app;
+}
+
+/** Keeps sent emails in memory instead of sending them. */
+export class CaptureMailer implements Mailer {
+  readonly sent: MailMessage[] = [];
+  private waiters: (() => void)[] = [];
+
+  send(message: MailMessage): Promise<void> {
+    this.sent.push(message);
+    for (const w of this.waiters.splice(0)) w();
+    return Promise.resolve();
+  }
+
+  /** Resolves with the next email to `to` that arrives after `from` (index into `sent`). */
+  async next(to: string, from = this.sent.length, timeoutMs = 3000): Promise<MailMessage> {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      const found = this.sent.slice(from).find((m) => m.to === to);
+      if (found) return found;
+      if (Date.now() > deadline) throw new Error(`no email to ${to}`);
+      await new Promise<void>((resolve) => {
+        this.waiters.push(resolve);
+        setTimeout(resolve, 50);
+      });
+    }
+  }
 }
 
 export type ClientSocket = Socket<ServerToClientEvents, ClientToServerEvents>;

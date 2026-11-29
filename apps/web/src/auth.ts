@@ -1,5 +1,14 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { AuthResponse, CurrentUser, LoginRequest, RegisterRequest } from '@chat/shared';
+import type {
+  AuthResponse,
+  ChangePasswordRequest,
+  ChangePasswordResponse,
+  CurrentUser,
+  LoginRequest,
+  PasswordResetConfirm,
+  PasswordResetRequest,
+  RegisterRequest,
+} from '@chat/shared';
 import { api, ApiRequestError } from './api';
 
 const ME_KEY = ['auth', 'me'] as const;
@@ -46,6 +55,31 @@ export function useLogout() {
   return useMutation({
     mutationFn: () => api<void>('POST', '/api/auth/logout'),
     onSuccess: () => markSignedOut(qc),
+  });
+}
+
+/** Changes the password; the server keeps this session and signs out the others. */
+export function useChangePassword() {
+  return useMutation({
+    mutationFn: (body: ChangePasswordRequest) =>
+      api<ChangePasswordResponse>('POST', '/api/auth/password', body),
+  });
+}
+
+export function useRequestPasswordReset() {
+  return useMutation({
+    mutationFn: (body: PasswordResetRequest) => api<void>('POST', '/api/auth/password-reset/request', body),
+  });
+}
+
+/** Sets a new password from an emailed link. Every session of that user ends, so sign out here too. */
+export function useResetPassword() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: PasswordResetConfirm) => api<void>('POST', '/api/auth/password-reset', body),
+    onSuccess: () => {
+      if (qc.getQueryData(ME_KEY)) markSignedOut(qc);
+    },
   });
 }
 

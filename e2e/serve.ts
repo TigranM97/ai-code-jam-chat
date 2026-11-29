@@ -24,5 +24,9 @@ process.env.UPLOADS_DIR = uploads;
 
 process.env.DATABASE_URL = url;
 process.env.PORT ??= '3100';
+// Reset emails go to the compose Mailpit (`docker compose up -d db mailpit`); specs read its API.
+process.env.SMTP_HOST ??= 'localhost';
+process.env.SMTP_PORT ??= '1025';
+process.env.APP_URL ??= `http://localhost:${process.env.PORT}`;
 process.env.LOG_LEVEL ??= 'warn';
 await import(serverEntry.href);

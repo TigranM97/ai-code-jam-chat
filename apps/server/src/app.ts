@@ -10,7 +10,9 @@ import { HttpError } from './http.js';
 import { authenticate, SESSION_COOKIE, type SessionInfo } from './auth/sessions.js';
 import { ChatQueue } from './chat/messages.js';
 import { FileStore } from './files/store.js';
+import { mailerFromEnv, type Mailer } from './mail/mailer.js';
 import { attachmentRoutes } from './routes/attachments.js';
+import { passwordRoutes } from './routes/password.js';
 import { attachRealtime, type Io } from './realtime/io.js';
 import { PresenceTracker } from './realtime/presence.js';
 import { authRoutes } from './routes/auth.js';
@@ -31,6 +33,7 @@ declare module 'fastify' {
     /** Per-chat queue: every change to a chat's messages runs on it, so stores and broadcasts keep one order. */
     chatQueue: ChatQueue;
     files: FileStore;
+    mailer: Mailer;
   }
   interface FastifyRequest {
     /** Session + user from the `sid` cookie (API routes only); null when signed out. */
@@ -52,6 +55,8 @@ export interface AppOptions {
   webDist?: string;
   /** Where attachment files are stored; created if missing. */
   uploadsDir?: string;
+  /** Outgoing email (password reset); defaults to SMTP from env, or the log without SMTP_HOST. */
+  mailer?: Mailer;
 }
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
@@ -62,6 +67,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   const files = new FileStore(opts.uploadsDir ?? DEFAULT_UPLOADS_DIR);
   await files.init();
   app.decorate('files', files);
+  app.decorate('mailer', opts.mailer ?? mailerFromEnv(app.log));
   app.decorate('chatQueue', new ChatQueue());
   app.decorate('presence', new PresenceTracker());
   app.decorate('io', attachRealtime(app, app.presence));
@@ -86,6 +92,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   await app.register(authRoutes);
+  await app.register(passwordRoutes);
   await app.register(sessionRoutes);
   await app.register(chatRoutes);
   await app.register(roomRoutes);

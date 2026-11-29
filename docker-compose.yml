@@ -39,7 +39,8 @@ services:
   mailpit:
     image: axllent/mailpit:latest
     ports:
-      - '8025:8025' # web inbox; SMTP (1025) is only reachable inside the compose network
+      - '8025:8025' # web inbox + API
+      - '127.0.0.1:1025:1025' # SMTP, for local dev and E2E outside Docker (localhost only)
 
 volumes:
   db-data:

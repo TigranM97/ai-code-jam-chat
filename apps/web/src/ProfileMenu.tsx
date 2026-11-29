@@ -55,6 +55,9 @@ export function ProfileMenu() {
             <span className="profile-label">Theme</span>
             <ThemePicker />
           </div>
+          <Link to="/account" className="profile-item" onClick={() => setOpen(false)}>
+            Account &amp; password
+          </Link>
           <Link to="/sessions" className="profile-item" onClick={() => setOpen(false)}>
             Active sessions
           </Link>

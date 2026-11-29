@@ -71,6 +71,32 @@ export const loginSchema = z.object({
 });
 export type LoginRequest = z.input<typeof loginSchema>;
 
+/** POST /api/auth/password — change the password while signed in. */
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Enter your current password').max(PASSWORD_MAX),
+  newPassword: passwordSchema,
+});
+export type ChangePasswordRequest = z.input<typeof changePasswordSchema>;
+
+/** Response of POST /api/auth/password: how many other sessions were signed out. */
+export interface ChangePasswordResponse {
+  signedOutSessions: number;
+}
+
+/** POST /api/auth/password-reset/request — email a reset link (always 204, known email or not). */
+export const passwordResetRequestSchema = z.object({ email: emailSchema });
+export type PasswordResetRequest = z.input<typeof passwordResetRequestSchema>;
+
+/** POST /api/auth/password-reset — set a new password with the token from the emailed link. */
+export const passwordResetSchema = z.object({
+  token: z.string().min(1, 'The reset link is incomplete').max(200),
+  password: passwordSchema,
+});
+export type PasswordResetConfirm = z.input<typeof passwordResetSchema>;
+
+/** How long an emailed reset link works. */
+export const PASSWORD_RESET_TTL_MINUTES = 60;
+
 /** The signed-in user, as returned by register/login/me. */
 export interface CurrentUser {
   id: number;
