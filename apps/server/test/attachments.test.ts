@@ -282,6 +282,105 @@ describe('downloading and deleting', () => {
   });
 });
 
+describe('losing access (§2.6.4–2.6.5, §2.4.8)', () => {
+  const dl = (sid: string, attachmentId: number) => req(sid, 'GET', `/api/attachments/${attachmentId}`);
+
+  it('a banned user (even the uploader) loses the files at once; they stay stored for the others', async () => {
+    const sidA = await signUp(app, 'alice');
+    const sidB = await signUp(app, 'bob');
+    const sidC = await signUp(app, 'carol');
+    const chatId = await roomWith(sidA, 'bob', 'carol');
+    const own = (await upload(sidB, chatId, text('bob.txt', 'by bob'))).json<MessageDto>().attachment!;
+    const other = (await upload(sidA, chatId, text('alice.txt', 'by alice'))).json<MessageDto>().attachment!;
+    expect((await dl(sidB, own.id)).statusCode).toBe(200);
+    expect((await dl(sidB, other.id)).statusCode).toBe(200);
+
+    const ban = await req(sidA, 'POST', `/api/rooms/${chatId}/bans`, { userId: await userId('bob') });
+    expect(ban.statusCode, ban.body).toBeLessThan(300);
+    expect((await dl(sidB, own.id)).statusCode).toBe(404);
+    expect((await dl(sidB, other.id)).statusCode).toBe(404);
+    // Still stored, and still downloadable by current members.
+    expect(await storedFiles()).toHaveLength(2);
+    expect(await db.attachment.count()).toBe(2);
+    expect((await dl(sidC, own.id)).body).toBe('by bob');
+    expect((await dl(sidA, own.id)).body).toBe('by bob');
+
+    // Unbanning alone doesn't give access back (not a member); rejoining the public room does.
+    await req(sidA, 'DELETE', `/api/rooms/${chatId}/bans/${await userId('bob')}`);
+    expect((await dl(sidB, own.id)).statusCode).toBe(404);
+    expect((await req(sidB, 'POST', `/api/rooms/${chatId}/join`)).statusCode).toBe(200);
+    expect((await dl(sidB, own.id)).body).toBe('by bob');
+  });
+
+  it('leaving a room ends access; the uploader leaving keeps the file for the others', async () => {
+    const sidA = await signUp(app, 'alice');
+    const sidB = await signUp(app, 'bob');
+    const chatId = await roomWith(sidA, 'bob');
+    const file = (await upload(sidB, chatId, text('b.txt', 'kept'))).json<MessageDto>().attachment!;
+    expect((await req(sidB, 'POST', `/api/rooms/${chatId}/leave`)).statusCode).toBe(204);
+    expect((await dl(sidB, file.id)).statusCode).toBe(404);
+    expect((await dl(sidA, file.id)).body).toBe('kept');
+    expect(await storedFiles()).toHaveLength(1);
+  });
+
+  it('private rooms: removal ends access; an invitation alone gives none', async () => {
+    const sidA = await signUp(app, 'alice');
+    const sidB = await signUp(app, 'bob');
+    const created = await req(sidA, 'POST', '/api/rooms', { name: 'secret-files', visibility: 'private' });
+    const chatId = created.json<ChatSummary>().id;
+    const file = (await upload(sidA, chatId, text('s.txt', 'secret'))).json<MessageDto>().attachment!;
+
+    await req(sidA, 'POST', `/api/rooms/${chatId}/invitations`, { username: 'bob' });
+    expect((await dl(sidB, file.id)).statusCode).toBe(404); // invited, not yet a member
+    const inv = await db.roomInvitation.findFirstOrThrow({ where: { chatId } });
+    await req(sidB, 'POST', `/api/invitations/${inv.id}/accept`);
+    expect((await dl(sidB, file.id)).body).toBe('secret');
+
+    await req(sidA, 'POST', `/api/rooms/${chatId}/bans`, { userId: await userId('bob') });
+    expect((await dl(sidB, file.id)).statusCode).toBe(404);
+  });
+
+  it('a frozen DM keeps its files readable for both participants (history stays readable)', async () => {
+    const sidA = await signUp(app, 'alice');
+    const sidB = await signUp(app, 'bob');
+    const sidC = await signUp(app, 'carol');
+    await req(sidA, 'POST', '/api/friends/requests', { username: 'bob' });
+    await req(sidB, 'POST', '/api/friends/requests', { username: 'alice' });
+    const dm = (await req(sidA, 'POST', `/api/dms/${await userId('bob')}`)).json<ChatSummary>();
+    const fromA = (await upload(sidA, dm.id, text('a.txt', 'from a'))).json<MessageDto>().attachment!;
+    const fromB = (await upload(sidB, dm.id, text('b.txt', 'from b'))).json<MessageDto>().attachment!;
+
+    await req(sidA, 'DELETE', `/api/friends/${await userId('bob')}`); // frozen: not friends
+    await req(sidB, 'PUT', `/api/user-bans/${await userId('alice')}`); // and banned
+    for (const sid of [sidA, sidB]) {
+      expect((await dl(sid, fromA.id)).body).toBe('from a');
+      expect((await dl(sid, fromB.id)).body).toBe('from b');
+    }
+    expect((await dl(sidC, fromA.id)).statusCode).toBe(404);
+  });
+
+  it('HEAD answers like GET without a body (the client checks before downloading)', async () => {
+    const sidA = await signUp(app, 'alice');
+    const sidB = await signUp(app, 'bob');
+    const chatId = await roomWith(sidA);
+    const file = (await upload(sidA, chatId, text('h.txt', 'head'))).json<MessageDto>().attachment!;
+    const ok = await app.inject({
+      method: 'HEAD',
+      url: `/api/attachments/${file.id}?download=1`,
+      cookies: { [SESSION_COOKIE]: sidA },
+    });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.body).toBe('');
+    expect(ok.headers['content-disposition']).toMatch(/^attachment;/);
+    const refused = await app.inject({
+      method: 'HEAD',
+      url: `/api/attachments/${file.id}?download=1`,
+      cookies: { [SESSION_COOKIE]: sidB },
+    });
+    expect(refused.statusCode).toBe(404);
+  });
+});
+
 describe('cleanFileName', () => {
   it('drops paths and control characters, keeps the extension when cutting', () => {
     expect(cleanFileName('C:\\Users\\me\\photo.jpg')).toBe('photo.jpg');

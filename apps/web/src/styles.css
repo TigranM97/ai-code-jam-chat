@@ -579,6 +579,26 @@ button.icon.composer-tool {
   max-width: min(22rem, 100%);
   object-fit: contain;
 }
+.attachment-image.unavailable {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  height: 12rem;
+  width: min(22rem, 100%);
+  padding: 0 1rem;
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+}
+.attachment-image.unavailable .attachment-name {
+  max-width: 100%;
+}
+.attachment-unavailable {
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-style: italic;
+}
 .attachment-file {
   display: flex;
   align-items: center;

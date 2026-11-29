@@ -94,3 +94,54 @@ test('send a file with a comment, paste an image; members download, others canno
   expect((await bob.page.request.post(`/api/rooms/${chatId}/leave`)).status()).toBe(204);
   expect((await bob.page.request.get(imgSrc!)).status()).toBe(404);
 });
+
+test('files in a frozen DM stay readable; a refused file shows as unavailable', async ({ browser }) => {
+  const alice = await newUser(browser);
+  const bob = await newUser(browser);
+  const idOf = async (page: Page) =>
+    ((await (await page.request.get('/api/auth/me')).json()) as { user: { id: number } }).user.id;
+  await alice.page.request.post('/api/friends/requests', { data: { username: bob.name } });
+  await bob.page.request.post('/api/friends/requests', { data: { username: alice.name } });
+  const dm = await alice.page.request.post(`/api/dms/${await idOf(bob.page)}`);
+  const dmId = ((await dm.json()) as { id: number }).id;
+  for (const { page } of [alice, bob]) await page.goto(`/chats/${dmId}`);
+
+  await alice.page.getByTestId('file-input').setInputFiles({
+    name: 'contract.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('signed'),
+  });
+  await alice.page.getByRole('button', { name: 'Send' }).click();
+  await expect(alice.page.getByTestId('composer-file')).toHaveCount(0);
+  await alice.page.getByTestId('file-input').setInputFiles({
+    name: 'pic.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(PNG_BASE64, 'base64'),
+  });
+  await alice.page.getByRole('button', { name: 'Send' }).click();
+  await expect(bob.page.getByTestId('attachment-image')).toHaveCount(1);
+
+  // Alice bans Bob: the DM is read-only, but both still read its files.
+  expect((await alice.page.request.put(`/api/user-bans/${await idOf(bob.page)}`)).status()).toBe(204);
+  await expect(bob.page.getByLabel('Message')).toBeDisabled();
+  await bob.page.reload();
+  const img = bob.page.getByTestId('attachment-image').locator('img');
+  await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBe(1);
+  const fileMsg = bob.page.getByTestId('attachment-file');
+  const [download] = await Promise.all([
+    bob.page.waitForEvent('download'),
+    fileMsg.getByRole('link', { name: 'Download' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('contract.txt');
+
+  // When the server refuses (access lost while the chat is still on screen), say so.
+  await bob.page.route('**/api/attachments/**', (route) =>
+    route.fulfill({ status: 404, contentType: 'application/json', body: '{"error":"File not found"}' }),
+  );
+  await fileMsg.getByRole('link', { name: 'Download' }).click();
+  await expect(fileMsg.getByRole('status')).toHaveText('File unavailable');
+  await expect(fileMsg.getByRole('link', { name: 'Download' })).toHaveCount(0);
+  await bob.page.reload();
+  await expect(bob.page.getByTestId('attachment-unavailable')).toContainText('Image unavailable');
+  await expect(bob.page.getByTestId('attachment-unavailable')).toContainText('pic.png');
+});

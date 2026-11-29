@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useState, type MouseEvent } from 'react';
 import {
   attachmentUrl,
   formatBytes,
@@ -37,7 +37,18 @@ export function Quote({ reply, onClick }: { reply: ReplyPreview; onClick?: () =>
  * box has a fixed height, so images loading later never shift the message list.
  */
 function Attachment({ file }: { file: AttachmentDto }) {
+  // Access can end while the message is still on screen (banned, left, message deleted): the
+  // server then answers 404, and we say so instead of showing a broken image or saving an error.
+  const [unavailable, setUnavailable] = useState(false);
   const meta = `${file.name} · ${formatBytes(file.size)}`;
+  if (file.isImage && unavailable) {
+    return (
+      <div className="attachment-image unavailable" title={meta} data-testid="attachment-unavailable">
+        <span>🚫 Image unavailable</span>
+        <span className="attachment-name">{file.name}</span>
+      </div>
+    );
+  }
   if (file.isImage) {
     return (
       <a
@@ -48,10 +59,32 @@ function Attachment({ file }: { file: AttachmentDto }) {
         title={meta}
         data-testid="attachment-image"
       >
-        <img src={attachmentUrl(file.id)} alt={file.name} loading="lazy" />
+        <img
+          src={attachmentUrl(file.id)}
+          alt={file.name}
+          loading="lazy"
+          onError={() => setUnavailable(true)}
+        />
       </a>
     );
   }
+
+  const download = async (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.currentTarget.dataset.checked) {
+      delete e.currentTarget.dataset.checked;
+      return; // the re-dispatched click: let the browser download
+    }
+    e.preventDefault();
+    const link = e.currentTarget;
+    const ok = await fetch(link.href, { method: 'HEAD', credentials: 'same-origin' }).then(
+      (r) => r.ok,
+      () => false,
+    );
+    if (!ok) return setUnavailable(true);
+    link.dataset.checked = '1';
+    link.click();
+  };
+
   return (
     <div className="attachment-file" data-testid="attachment-file">
       <span className="attachment-icon" aria-hidden="true">
@@ -59,9 +92,20 @@ function Attachment({ file }: { file: AttachmentDto }) {
       </span>
       <span className="attachment-name">{file.name}</span>
       <span className="attachment-size">{formatBytes(file.size)}</span>
-      <a href={attachmentUrl(file.id, true)} download={file.name} className="attachment-download">
-        Download
-      </a>
+      {unavailable ? (
+        <span className="attachment-unavailable" role="status">
+          File unavailable
+        </span>
+      ) : (
+        <a
+          href={attachmentUrl(file.id, true)}
+          download={file.name}
+          className="attachment-download"
+          onClick={(e) => void download(e)}
+        >
+          Download
+        </a>
+      )}
     </div>
   );
 }
