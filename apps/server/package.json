@@ -19,6 +19,7 @@
   "dependencies": {
     "@chat/shared": "*",
     "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.9",
     "@fastify/static": "^11.0.0",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",

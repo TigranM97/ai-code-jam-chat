@@ -32,7 +32,10 @@ function applyEdit(prev: MessageDto[], edited: MessageDto): MessageDto[] {
   return prev.map((m) => {
     if (m.id === edited.id) return edited;
     if (m.replyTo?.id === edited.id) {
-      return { ...m, replyTo: { ...m.replyTo, text: replyPreviewText(edited.text) } };
+      return {
+        ...m,
+        replyTo: { ...m.replyTo, text: replyPreviewText(edited.text, edited.attachment?.name) },
+      };
     }
     return m;
   });

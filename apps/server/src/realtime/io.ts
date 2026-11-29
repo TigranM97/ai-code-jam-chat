@@ -10,6 +10,7 @@ import {
   type Ack,
   type ClientToServerEvents,
   type CurrentUser,
+  type MessageDto,
   type PresenceHandshake,
   type PresenceUpdate,
   type ServerToClientEvents,
@@ -17,7 +18,7 @@ import {
 import { authenticate, SESSION_COOKIE } from '../auth/sessions.js';
 import { accessibleChats } from '../chat/access.js';
 import { friendIdsOf } from '../chat/friends.js';
-import { ChatQueue, createMessage, deleteMessage, editMessage, liveMessageChatId } from '../chat/messages.js';
+import { createMessage, deleteMessage, editMessage, liveMessageChatId } from '../chat/messages.js';
 import { markRead } from '../chat/unread.js';
 import type { PresenceTracker } from './presence.js';
 
@@ -105,6 +106,11 @@ export function userChatsChanged(io: Io, userId: number): void {
   io.to(rooms.user(userId)).emit('chats:changed');
 }
 
+/** Broadcasts a newly stored message to everyone in its chat. */
+export function messageCreated(io: Io, m: MessageDto): void {
+  io.to(rooms.chat(m.chatId)).emit('message:new', m);
+}
+
 /** Tells every member of a chat that its settings changed. */
 export function chatChanged(io: Io, chatId: number): void {
   io.to(rooms.chat(chatId)).emit('chats:changed');
@@ -123,7 +129,7 @@ export function invitationsChanged(io: Io, userId: number): void {
 /** Creates the Socket.IO server on Fastify's HTTP server; connections need a valid `sid` cookie. */
 export function attachRealtime(app: FastifyInstance, presence: PresenceTracker): Io {
   const io: Io = new Server(app.server, { serveClient: false });
-  const queue = new ChatQueue();
+  const queue = app.chatQueue;
 
   // Who hears a user's presence changes: the chat channels their live sockets are subscribed to,
   // read at announce time so joins/leaves (`joinChatChannel`) apply at once, plus their friends
@@ -219,7 +225,7 @@ export function attachRealtime(app: FastifyInstance, presence: PresenceTracker):
       handle('message:send', sendMessageSchema, 'Could not send the message', (p) =>
         queue.run(p.chatId, async () => {
           const res = await createMessage(app.db, { ...p, authorId: user.id });
-          if (res.ok) io.to(rooms.chat(p.chatId)).emit('message:new', res.data);
+          if (res.ok) messageCreated(io, res.data);
           return res;
         }),
       ),
@@ -242,8 +248,11 @@ export function attachRealtime(app: FastifyInstance, presence: PresenceTracker):
         onMessage(p.messageId, async (): Promise<Ack<null>> => {
           const res = await deleteMessage(app.db, user.id, p.messageId);
           if (!res.ok) return res;
-          const { chatId } = res.data;
+          const { chatId, removedFiles } = res.data;
           io.to(rooms.chat(chatId)).emit('message:deleted', { chatId, messageId: p.messageId });
+          app.files
+            .remove(removedFiles)
+            .catch((err: unknown) => app.log.error({ err }, 'file removal failed'));
           return { ok: true, data: null };
         }),
       ),

@@ -177,22 +177,23 @@ model UserBan {
 }
 
 model Message {
-  id        BigInt    @id @default(autoincrement())
-  chatId    Int       @map("chat_id")
-  chat      Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  id         BigInt      @id @default(autoincrement())
+  chatId     Int         @map("chat_id")
+  chat       Chat        @relation(fields: [chatId], references: [id], onDelete: Cascade)
   /// Null once the author's account is deleted ("Deleted user").
-  authorId  Int?      @map("author_id")
-  author    User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  authorId   Int?        @map("author_id")
+  author     User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
   /// Emptied when the message is deleted.
-  text      String
-  replyToId BigInt?   @map("reply_to_id")
-  replyTo   Message?  @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
-  replies   Message[] @relation("Replies")
-  createdAt DateTime  @default(now()) @map("created_at")
-  editedAt  DateTime? @map("edited_at")
+  text       String
+  replyToId  BigInt?     @map("reply_to_id")
+  replyTo    Message?    @relation("Replies", fields: [replyToId], references: [id], onDelete: SetNull)
+  replies    Message[]   @relation("Replies")
+  createdAt  DateTime    @default(now()) @map("created_at")
+  editedAt   DateTime?   @map("edited_at")
   /// Soft delete: the row stays (text wiped) so replies can show "message deleted"; it is left
   /// out of history.
-  deletedAt DateTime? @map("deleted_at")
+  deletedAt  DateTime?   @map("deleted_at")
+  attachment Attachment?
 
   /// History pages: WHERE chat_id = ? AND id < ? ORDER BY id DESC.
   @@index([chatId, id])
@@ -215,4 +216,22 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// A file or image sent with a message (one per message; the message text is its optional
+/// comment). The bytes live on disk at `<UPLOADS_DIR>/<storage_key>`; the row goes with its message.
+model Attachment {
+  id         Int      @id @default(autoincrement())
+  messageId  BigInt   @unique @map("message_id")
+  message    Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  /// Original file name as uploaded (§2.6.3).
+  name       String
+  /// MIME type reported by the uploader; `image/*` counts as an image (3 MB limit).
+  mimeType   String   @map("mime_type")
+  size       Int
+  /// Random file name on disk; never derived from user input.
+  storageKey String   @unique @map("storage_key")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("attachments")
 }

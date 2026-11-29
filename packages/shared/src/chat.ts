@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { AttachmentDto } from './attachments.js';
 import type { UserRef } from './friends.js';
 
 /** Name of the global public room every user can access (seeded by a migration). */
@@ -48,7 +49,9 @@ export interface MessageDeletedEvent {
 /** Quoted text in a reply is cut to this many characters (the full message is a click away). */
 export const REPLY_PREVIEW_CHARS = 200;
 
-export function replyPreviewText(text: string): string {
+/** Quote text for a message: its text cut to the preview length, or its file name if it has no text. */
+export function replyPreviewText(text: string, attachmentName?: string | null): string {
+  if (!text && attachmentName) return `📎 ${attachmentName}`;
   return text.length > REPLY_PREVIEW_CHARS ? `${text.slice(0, REPLY_PREVIEW_CHARS)}…` : text;
 }
 
@@ -145,8 +148,10 @@ export interface MessageDto {
   chatId: number;
   /** null when the author's account was deleted. */
   author: MessageAuthor | null;
+  /** May be '' for a message that only carries an attachment. */
   text: string;
   replyTo: ReplyPreview | null;
+  attachment: AttachmentDto | null;
   createdAt: string;
   /** Set when the text was edited ("edited" mark). */
   editedAt: string | null;

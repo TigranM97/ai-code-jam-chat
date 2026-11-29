@@ -1,5 +1,6 @@
 import {
   DM_FROZEN_TEXT,
+  isImageType,
   replyPreviewText,
   type Ack,
   type HistoryResponse,
@@ -17,7 +18,16 @@ export const messageSelect = {
   createdAt: true,
   editedAt: true,
   author: authorSelect,
-  replyTo: { select: { id: true, text: true, deletedAt: true, author: authorSelect } },
+  replyTo: {
+    select: {
+      id: true,
+      text: true,
+      deletedAt: true,
+      author: authorSelect,
+      attachment: { select: { name: true } },
+    },
+  },
+  attachment: { select: { id: true, name: true, mimeType: true, size: true } },
 } as const;
 
 type Author = { id: number; username: string } | null;
@@ -29,11 +39,19 @@ interface MessageRow {
   createdAt: Date;
   editedAt: Date | null;
   author: Author;
-  replyTo: { id: bigint; text: string; deletedAt: Date | null; author: Author } | null;
+  replyTo: {
+    id: bigint;
+    text: string;
+    deletedAt: Date | null;
+    author: Author;
+    attachment: { name: string } | null;
+  } | null;
+  attachment: { id: number; name: string; mimeType: string; size: number } | null;
 }
 
 export function toMessageDto(m: MessageRow): MessageDto {
   const r = m.replyTo;
+  const a = m.attachment;
   return {
     id: Number(m.id),
     chatId: m.chatId,
@@ -42,9 +60,10 @@ export function toMessageDto(m: MessageRow): MessageDto {
     replyTo: r && {
       id: Number(r.id),
       author: r.author,
-      text: r.deletedAt ? '' : replyPreviewText(r.text),
+      text: r.deletedAt ? '' : replyPreviewText(r.text, r.attachment?.name),
       deleted: r.deletedAt !== null,
     },
+    attachment: a && { ...a, isImage: isImageType(a.mimeType) },
     createdAt: m.createdAt.toISOString(),
     editedAt: m.editedAt?.toISOString() ?? null,
   };
@@ -72,10 +91,27 @@ export class ChatQueue {
 
 const NOT_FOUND = { ok: false, error: 'Message not found' } as const;
 
-/** Stores a new message after checking the author may post there and the replied-to message. */
+/** A file already written to the store, to be attached to a new message. */
+export interface NewAttachment {
+  name: string;
+  mimeType: string;
+  size: number;
+  storageKey: string;
+}
+
+/**
+ * Stores a new message after checking the author may post there and the replied-to message.
+ * With an attachment, the text is its optional comment and may be empty.
+ */
 export async function createMessage(
   db: Db,
-  input: { chatId: number; authorId: number; text: string; replyToId?: number | undefined },
+  input: {
+    chatId: number;
+    authorId: number;
+    text: string;
+    replyToId?: number | undefined;
+    attachment?: NewAttachment;
+  },
 ): Promise<Ack<MessageDto>> {
   const blocker = await postBlocker(db, input.authorId, input.chatId);
   if (blocker === 'not_found') return { ok: false, error: 'Chat not found' };
@@ -89,7 +125,13 @@ export async function createMessage(
     if (!target) return { ok: false, error: 'The message you are replying to is gone' };
   }
   const row = await db.message.create({
-    data: { chatId: input.chatId, authorId: input.authorId, text: input.text, replyToId },
+    data: {
+      chatId: input.chatId,
+      authorId: input.authorId,
+      text: input.text,
+      replyToId,
+      ...(input.attachment && { attachment: { create: input.attachment } }),
+    },
     select: messageSelect,
   });
   // Writing in a chat means you have read it: the author's read position moves to their message.
@@ -155,13 +197,14 @@ export async function editMessage(
 /**
  * Deletes a message (§2.5.5): its author, or an admin/owner of the room it is in (DMs have no
  * admins). Soft delete: the text is wiped and the row is left out of history, but replies keep
- * pointing at it so they can say "message deleted".
+ * pointing at it so they can say "message deleted". Its attachment row goes too; the caller
+ * removes the returned files from disk.
  */
 export async function deleteMessage(
   db: Db,
   userId: number,
   messageId: number,
-): Promise<Ack<{ chatId: number }>> {
+): Promise<Ack<{ chatId: number; removedFiles: string[] }>> {
   const found = await loadForChange(db, userId, messageId);
   if (!found.ok) return found;
   const { chatId, authorId, chat } = found.message;
@@ -171,11 +214,14 @@ export async function deleteMessage(
       return { ok: false, error: 'You can only delete your own messages' };
     }
   }
-  await db.message.update({
-    where: { id: BigInt(messageId) },
-    data: { text: '', deletedAt: new Date() },
+  const id = BigInt(messageId);
+  const removed = await db.$transaction(async (tx) => {
+    await tx.message.update({ where: { id }, data: { text: '', deletedAt: new Date() } });
+    const file = await tx.attachment.findUnique({ where: { messageId: id }, select: { storageKey: true } });
+    if (file) await tx.attachment.delete({ where: { messageId: id } });
+    return file ? [file.storageKey] : [];
   });
-  return { ok: true, data: { chatId } };
+  return { ok: true, data: { chatId, removedFiles: removed } };
 }
 
 /** One page of a chat's history (deleted messages left out), returned oldest → newest. */

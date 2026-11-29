@@ -1,5 +1,8 @@
 // Playwright webServer entry: prepares a clean `chat_e2e` database, then starts the built server.
 import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createDb } from '../apps/server/src/db.js';
 import { prepareTestDatabase } from '../apps/server/test/prepare-db.js';
@@ -13,6 +16,11 @@ const url = await prepareTestDatabase('chat_e2e');
 const db = createDb(url);
 await resetDb(db);
 await db.$disconnect();
+
+// A fresh uploads directory per run, matching the freshly reset database.
+const uploads = path.join(os.tmpdir(), 'chat-e2e-uploads');
+await rm(uploads, { recursive: true, force: true });
+process.env.UPLOADS_DIR = uploads;
 
 process.env.DATABASE_URL = url;
 process.env.PORT ??= '3100';

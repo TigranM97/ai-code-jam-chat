@@ -1,3 +1,7 @@
+import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { io as connect, type Socket } from 'socket.io-client';
 import type { ClientToServerEvents, ServerToClientEvents } from '@chat/shared';
@@ -21,9 +25,14 @@ export async function resetDb(db: Db): Promise<void> {
   await db.$executeRawUnsafe(`TRUNCATE ${list} RESTART IDENTITY CASCADE`);
 }
 
-/** App without static web serving; use `app.inject()` for HTTP requests. */
+/**
+ * App without static web serving and with a fresh temporary uploads directory (`app.files.dir`);
+ * use `app.inject()` for HTTP requests.
+ */
 export async function createTestApp(db: Db): Promise<FastifyInstance> {
-  const app = await buildApp({ db, webDist: '/nonexistent' });
+  const uploadsDir = path.join(os.tmpdir(), 'chat-test-uploads', randomUUID());
+  const app = await buildApp({ db, webDist: '/nonexistent', uploadsDir });
+  app.addHook('onClose', () => rm(uploadsDir, { recursive: true, force: true }));
   await app.ready();
   return app;
 }

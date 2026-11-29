@@ -1,5 +1,12 @@
 import { memo, useState } from 'react';
-import type { MessageDto, ReplyPreview } from '@chat/shared';
+import {
+  attachmentUrl,
+  formatBytes,
+  replyPreviewText,
+  type AttachmentDto,
+  type MessageDto,
+  type ReplyPreview,
+} from '@chat/shared';
 import { Modal } from '../Modal';
 import { useSocket } from '../socket';
 
@@ -22,6 +29,40 @@ export function Quote({ reply, onClick }: { reply: ReplyPreview; onClick?: () =>
       <span className="message-quote-author">{reply.author?.username ?? 'Deleted user'}</span>
       <span className="message-quote-text">{body}</span>
     </button>
+  );
+}
+
+/**
+ * An image preview (click opens the full image) or a file card with a download link. The preview
+ * box has a fixed height, so images loading later never shift the message list.
+ */
+function Attachment({ file }: { file: AttachmentDto }) {
+  const meta = `${file.name} · ${formatBytes(file.size)}`;
+  if (file.isImage) {
+    return (
+      <a
+        className="attachment-image"
+        href={attachmentUrl(file.id)}
+        target="_blank"
+        rel="noreferrer"
+        title={meta}
+        data-testid="attachment-image"
+      >
+        <img src={attachmentUrl(file.id)} alt={file.name} loading="lazy" />
+      </a>
+    );
+  }
+  return (
+    <div className="attachment-file" data-testid="attachment-file">
+      <span className="attachment-icon" aria-hidden="true">
+        📄
+      </span>
+      <span className="attachment-name">{file.name}</span>
+      <span className="attachment-size">{formatBytes(file.size)}</span>
+      <a href={attachmentUrl(file.id, true)} download={file.name} className="attachment-download">
+        Download
+      </a>
+    </div>
   );
 }
 
@@ -69,7 +110,8 @@ export const MessageItem = memo(function MessageItem({
         )}
       </div>
       {m.replyTo && <Quote reply={m.replyTo} onClick={() => onQuoteClick(m.replyTo!.id)} />}
-      <div className="message-text">{m.text}</div>
+      {m.attachment && <Attachment file={m.attachment} />}
+      {m.text && <div className="message-text">{m.text}</div>}
       {canAct && (
         <div className="message-actions" role="toolbar" aria-label="Actions">
           <button type="button" onClick={() => onReply(m)}>
@@ -117,7 +159,7 @@ export function DeleteMessageDialog({ message, onClose }: { message: MessageDto;
       <div className="modal-form">
         <blockquote className="modal-quote">
           <strong>{message.author?.username ?? 'Deleted user'}</strong>
-          <span>{message.text}</span>
+          <span>{replyPreviewText(message.text, message.attachment?.name)}</span>
         </blockquote>
         <p className="modal-text">It will be removed for everyone. This can’t be undone.</p>
         {error && (

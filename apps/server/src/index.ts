@@ -9,6 +9,7 @@ const app = await buildApp({
   db,
   logger: { level: process.env.LOG_LEVEL ?? 'info' },
   webDist: process.env.WEB_DIST,
+  uploadsDir: process.env.UPLOADS_DIR,
 });
 
 const shutdown = async (signal: string) => {

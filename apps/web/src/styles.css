@@ -531,6 +531,85 @@ button.icon.small {
 .emoji-picker {
   position: relative;
 }
+button.icon.composer-tool {
+  height: 2.75rem;
+  width: 2.75rem;
+  font-size: 1.15rem;
+}
+.composer-file {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 0;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.3rem 0.4rem 0.3rem 0.7rem;
+  font-size: 0.85rem;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+.composer-file.error {
+  border-color: var(--danger);
+}
+.composer-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.composer-file-size {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+/* Fixed height: an image that loads later never moves the list (scroll anchoring, autoscroll). */
+.attachment-image {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.25rem 0;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-2);
+}
+.attachment-image img {
+  display: block;
+  height: 12rem;
+  max-width: min(22rem, 100%);
+  object-fit: contain;
+}
+.attachment-file {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.25rem 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: 0.9rem;
+}
+.attachment-icon {
+  font-size: 1.3rem;
+}
+.attachment-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.attachment-size {
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.attachment-download {
+  white-space: nowrap;
+  font-weight: 600;
+}
 .emoji-picker > button.icon {
   height: 2.75rem;
   width: 2.75rem;
@@ -587,7 +666,7 @@ button.icon.small {
 }
 .composer {
   display: grid;
-  grid-template-columns: 1fr auto auto;
+  grid-template-columns: 1fr auto auto auto;
   gap: 0.5rem 0.75rem;
   align-items: end;
   padding: 0.75rem 1.25rem 1rem;

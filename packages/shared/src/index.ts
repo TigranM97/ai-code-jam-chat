@@ -1,8 +1,10 @@
 // Shared types, constants and zod schemas used by both server and web.
 
+import { FILE_MAX_BYTES, IMAGE_MAX_BYTES } from './attachments.js';
 import { MESSAGE_TEXT_MAX_BYTES } from './chat.js';
 import { AFK_AFTER_MS } from './presence.js';
 
+export * from './attachments.js';
 export * from './auth.js';
 export * from './chat.js';
 export * from './friends.js';
@@ -12,8 +14,8 @@ export * from './socket.js';
 
 export const LIMITS = {
   messageTextBytes: MESSAGE_TEXT_MAX_BYTES,
-  fileBytes: 20 * 1024 * 1024,
-  imageBytes: 3 * 1024 * 1024,
+  fileBytes: FILE_MAX_BYTES,
+  imageBytes: IMAGE_MAX_BYTES,
   afkAfterMs: AFK_AFTER_MS,
 } as const;
 

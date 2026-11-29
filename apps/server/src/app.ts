@@ -8,6 +8,9 @@ import type { ApiError, HealthResponse } from '@chat/shared';
 import type { Db } from './db.js';
 import { HttpError } from './http.js';
 import { authenticate, SESSION_COOKIE, type SessionInfo } from './auth/sessions.js';
+import { ChatQueue } from './chat/messages.js';
+import { FileStore } from './files/store.js';
+import { attachmentRoutes } from './routes/attachments.js';
 import { attachRealtime, type Io } from './realtime/io.js';
 import { PresenceTracker } from './realtime/presence.js';
 import { authRoutes } from './routes/auth.js';
@@ -24,6 +27,9 @@ declare module 'fastify' {
     db: Db;
     io: Io;
     presence: PresenceTracker;
+    /** Per-chat queue: every change to a chat's messages runs on it, so stores and broadcasts keep one order. */
+    chatQueue: ChatQueue;
+    files: FileStore;
   }
   interface FastifyRequest {
     /** Session + user from the `sid` cookie (API routes only); null when signed out. */
@@ -35,12 +41,16 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 /** Built web app; same relative path from `src/` (tsx) and `dist/` (bundle). */
 export const DEFAULT_WEB_DIST = path.resolve(here, '../../web/dist');
+/** Local uploads (gitignored `apps/server/data/`); Docker sets UPLOADS_DIR to its volume. */
+export const DEFAULT_UPLOADS_DIR = path.resolve(here, '../data/uploads');
 
 export interface AppOptions {
   db: Db;
   logger?: FastifyServerOptions['logger'];
   /** Directory with the built web app; static serving is skipped if it doesn't exist. */
   webDist?: string;
+  /** Where attachment files are stored; created if missing. */
+  uploadsDir?: string;
 }
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
@@ -48,6 +58,10 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   app.decorate('db', opts.db);
   app.decorateRequest('auth', null);
   await app.register(fastifyCookie);
+  const files = new FileStore(opts.uploadsDir ?? DEFAULT_UPLOADS_DIR);
+  await files.init();
+  app.decorate('files', files);
+  app.decorate('chatQueue', new ChatQueue());
   app.decorate('presence', new PresenceTracker());
   app.decorate('io', attachRealtime(app, app.presence));
 
@@ -78,6 +92,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(friendRoutes);
   await app.register(userBanRoutes);
   await app.register(dmRoutes);
+  await app.register(attachmentRoutes);
 
   app.get('/api/health', async (_req, reply): Promise<HealthResponse> => {
     let db: HealthResponse['db'] = 'ok';
