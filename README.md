@@ -52,9 +52,18 @@ Password-reset emails go to Mailpit (SMTP on `localhost:1025`, inbox on http://l
 | `npm start`                             | Run the built server (serves the built web app)                                 |
 | `npm test`                              | Server integration tests (Vitest) against the `chat_test` database              |
 | `npm run e2e`                           | Playwright E2E against a production build on :3100 with the `chat_e2e` database |
+| `npm run load -- [options]`             | Load test against a running server (see below)                                  |
 | `npm run typecheck` / `lint` / `format` | Type check, ESLint, Prettier                                                    |
 
 Tests need the compose `db` service running (`docker compose up -d db`); they create and migrate their own databases. E2E also needs `mailpit` (the password-reset spec reads its API). First E2E run: `npx playwright install chromium`.
+
+### Load test
+
+```sh
+npm run load -- --url http://localhost:3000 --clients 300 --rate 10 --duration 30 --seed 10000
+```
+
+Signs in (or registers) users `load1…loadN`, puts them all in the public room `load-test`, opens one Socket.IO connection per user, optionally fills the room to `--seed` messages through the normal send path, then sends `--rate` messages/s for `--duration` seconds from random members and records when each message reaches each client. It prints delivery/ack latency percentiles, missing deliveries and history page times, and exits 1 if any delivery is missing or slower than 3 s, or a history page takes over 1 s. It creates real accounts, so point it at a throwaway database, not one you care about. Reference run (laptop, production bundle, 300 clients, 10k-message room): 90,000 / 90,000 deliveries, p99 41 ms, max 54 ms; history pages p95 16 ms; at 40 msg/s still max 55 ms.
 
 ### Database
 

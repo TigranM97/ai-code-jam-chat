@@ -17,6 +17,7 @@
     "start": "npm run start -w @chat/server",
     "test": "npm run test -w @chat/server",
     "e2e": "playwright test",
+    "load": "npm run load -w @chat/server --",
     "typecheck": "npm run typecheck --workspaces --if-present && tsc -p e2e",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
