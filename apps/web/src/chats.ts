@@ -220,6 +220,22 @@ export function useLeaveRoom() {
   });
 }
 
+/** Owner deletes the room; like leaving, its disappearance isn't reported as "lost access". */
+export function useDeleteRoom() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (chatId: number) => api<void>('DELETE', `/api/rooms/${chatId}`),
+    onSuccess: (_res, chatId) => {
+      leftOnPurpose.add(chatId);
+      qc.setQueryData<ChatListResponse>(chatKeys.list, (prev) =>
+        prev ? { chats: prev.chats.filter((c) => c.id !== chatId) } : prev,
+      );
+      void qc.invalidateQueries({ queryKey: chatKeys.list });
+      void qc.invalidateQueries({ queryKey: chatKeys.catalogAll });
+    },
+  });
+}
+
 export function useInvite(chatId: number) {
   return useMutation({
     mutationFn: (body: InviteRequest) => api<void>('POST', `/api/rooms/${chatId}/invitations`, body),

@@ -69,12 +69,15 @@ test('create a room, find it in the catalog, edit its settings', async ({ browse
   await expect(publicGroup).toHaveAttribute('aria-expanded', 'false');
   await publicGroup.click();
   await alice.page.getByTestId('rooms-public').getByText(pub).click();
-  await alice.page.getByRole('button', { name: 'Settings' }).click();
-  const settings = alice.page.getByRole('dialog', { name: /Room settings/ });
+  await alice.page.getByRole('button', { name: 'Manage room' }).click();
+  const settings = alice.page.getByRole('dialog', { name: /Manage room/ });
+  await settings.getByRole('tab', { name: 'Settings' }).click();
   const renamed = `${pub}-new`;
   await settings.getByLabel('Name').fill(renamed);
   await settings.getByLabel('Description').fill('Renamed room');
-  await settings.getByRole('button', { name: 'Save' }).click();
+  await settings.getByRole('button', { name: 'Save changes' }).click();
+  await expect(settings.getByText('Changes saved.')).toBeVisible();
+  await settings.getByRole('button', { name: 'Close dialog' }).click();
   await expect(settings).toBeHidden();
   await expect(alice.page.getByTestId('chat-title')).toContainText(renamed);
   await expect(alice.page.getByTestId('chat-description')).toHaveText('Renamed room');
@@ -105,10 +108,10 @@ test('create a room, find it in the catalog, edit its settings', async ({ browse
   await expect(bob.page.getByTestId('rooms-public').getByText(renamed)).toHaveCount(0);
   await expect(alice.page.locator(`[data-testid="member"][data-username="${bob.name}"]`)).toHaveCount(0);
 
-  // Bob doesn't own `general`, so he has no Settings button there.
+  // Nobody moderates `general`, so Bob has no Manage room button there.
   await bob.page.goto('/');
   await expect(bob.page.getByTestId('chat-title')).toContainText('general');
-  await expect(bob.page.getByRole('button', { name: 'Settings' })).toHaveCount(0);
+  await expect(bob.page.getByRole('button', { name: 'Manage room' })).toHaveCount(0);
 });
 
 test('losing access is live: a banned member and members of a deleted room are moved out', async ({

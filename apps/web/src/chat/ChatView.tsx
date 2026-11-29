@@ -10,7 +10,7 @@ import {
 import { api } from '../api';
 import { useCurrentUser } from '../auth';
 import { chatLabel, useMarkRead } from '../chats';
-import { LeaveRoomDialog, RoomSettingsDialog } from '../rooms/RoomDialogs';
+import { LeaveRoomDialog } from '../rooms/RoomDialogs';
 import { useSocket } from '../socket';
 import { Composer, type ComposerMode } from './Composer';
 import { DeleteMessageDialog, MessageItem, messageDomId } from './MessageItem';
@@ -272,7 +272,6 @@ export function ChatView({ chat }: { chat: ChatSummary }) {
     if (last) setMode({ kind: 'edit', message: last });
   };
 
-  const [editingRoom, setEditingRoom] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const frozen = chat.dm?.frozen ?? null;
   const canAct = connected && !frozen;
@@ -301,17 +300,11 @@ export function ChatView({ chat }: { chat: ChatSummary }) {
         <span className={`status ${connected ? 'ok' : 'bad'}`} data-testid="connection-status">
           {connected ? 'Connected' : 'Reconnecting…'}
         </span>
-        {chat.type === 'room' && chat.role === 'owner' && (
-          <button type="button" className="secondary small" onClick={() => setEditingRoom(true)}>
-            Settings
-          </button>
-        )}
         {chat.type === 'room' && chat.role !== 'owner' && (
           <button type="button" className="secondary small" onClick={() => setLeaving(true)}>
             Leave
           </button>
         )}
-        {editingRoom && <RoomSettingsDialog chat={chat} onClose={() => setEditingRoom(false)} />}
         {leaving && <LeaveRoomDialog chat={chat} onClose={() => setLeaving(false)} />}
       </header>
 

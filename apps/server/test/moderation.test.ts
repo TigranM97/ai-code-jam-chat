@@ -198,6 +198,22 @@ describe('bans', () => {
     const ack = await bobTab.timeout(2_000).emitWithAck('message:send', { chatId, text: 'let me in' });
     expect(ack.ok).toBe(false);
   });
+
+  it('a pre-emptive ban and an unban also tell the room, so admins’ ban lists follow', async () => {
+    const owner = await user('owner');
+    const admin = await user('admin');
+    const eve = await user('eve');
+    const chatId = await room(owner, [admin]);
+    const adminTab = await open(admin);
+
+    const onBan = next<{ chatId: number }>(adminTab, 'members:changed');
+    expect((await ban(owner, chatId, eve)).statusCode).toBe(204); // eve was never a member
+    expect(await onBan).toEqual({ chatId });
+
+    const onUnban = next<{ chatId: number }>(adminTab, 'members:changed');
+    expect((await req(owner.sid, 'DELETE', `/api/rooms/${chatId}/bans/${eve.id}`)).statusCode).toBe(204);
+    expect(await onUnban).toEqual({ chatId });
+  });
 });
 
 describe('admins', () => {

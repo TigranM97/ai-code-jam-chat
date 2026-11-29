@@ -35,7 +35,10 @@ export interface ServerToClientEvents {
    * Clients refetch GET /api/chats.
    */
   'chats:changed': () => void;
-  /** Someone joined or left this chat (or their role changed): refetch its member list. */
+  /**
+   * Someone joined or left this chat, their role changed, or its ban list changed: refetch the
+   * member list (and, for admins, the ban list).
+   */
   'members:changed': (e: { chatId: number }) => void;
   /** The user's pending room invitations changed: refetch GET /api/invitations. */
   'invitations:changed': () => void;

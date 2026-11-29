@@ -10,6 +10,7 @@ import { api } from '../api';
 import { useCurrentUser } from '../auth';
 import { AddFriendDialog, STATUS_LABEL } from '../contacts/Contacts';
 import { useFriends, useUserBans } from '../friends';
+import { ManageRoomDialog } from '../rooms/ManageRoomDialog';
 import { InviteDialog } from '../rooms/RoomDialogs';
 import { useSocket } from '../socket';
 
@@ -23,6 +24,8 @@ export function MemberList({ chat }: { chat: ChatSummary }) {
   const chatId = chat.id;
   const { socket } = useSocket();
   const [inviting, setInviting] = useState(false);
+  const [managing, setManaging] = useState(false);
+  const moderator = chat.type === 'room' && (chat.role === 'owner' || chat.role === 'admin');
   const [befriending, setBefriending] = useState<string | null>(null);
   const me = useCurrentUser()?.id;
   const friends = useFriends().data;
@@ -164,12 +167,23 @@ export function MemberList({ chat }: { chat: ChatSummary }) {
           </li>
         ))}
       </ul>
-      {chat.type === 'room' && chat.visibility === 'private' && (
-        <button type="button" className="secondary side-action" onClick={() => setInviting(true)}>
-          Invite user
-        </button>
-      )}
+      <div className="side-actions">
+        {chat.type === 'room' && chat.visibility === 'private' && (
+          <button type="button" className="secondary small" onClick={() => setInviting(true)}>
+            Invite user
+          </button>
+        )}
+        {moderator && (
+          <button type="button" className="secondary small" onClick={() => setManaging(true)}>
+            Manage room
+          </button>
+        )}
+      </div>
       {inviting && <InviteDialog chat={chat} onClose={() => setInviting(false)} />}
+      {/* Closes by itself if the user stops being an admin meanwhile. */}
+      {managing && moderator && (
+        <ManageRoomDialog chat={chat} members={members} onClose={() => setManaging(false)} />
+      )}
       {befriending && <AddFriendDialog username={befriending} onClose={() => setBefriending(null)} />}
     </aside>
   );

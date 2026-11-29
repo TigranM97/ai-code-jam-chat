@@ -94,10 +94,9 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
       return { wasMember: members.count > 0, hadInvitation: invitations.count > 0 };
     });
 
-    if (wasMember) {
-      leaveChatChannel(io, userId, chatId);
-      membersChanged(io, chatId);
-    }
+    if (wasMember) leaveChatChannel(io, userId, chatId);
+    // Always: other admins' ban lists follow too (a pre-emptive ban changes no membership).
+    membersChanged(io, chatId);
     if (hadInvitation) invitationsChanged(io, userId);
     return reply.code(204).send();
   });
@@ -110,6 +109,7 @@ export async function moderationRoutes(app: FastifyInstance): Promise<void> {
       const userId = positiveInt(req.params.userId, 'Ban not found');
       const { count } = await db.roomBan.deleteMany({ where: { chatId, userId } });
       if (count === 0) throw new HttpError(404, 'Ban not found');
+      membersChanged(io, chatId); // admins' ban lists refresh
       return reply.code(204).send();
     },
   );
