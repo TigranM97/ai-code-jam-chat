@@ -49,7 +49,7 @@ test('top menu, profile menu and sessions page', async ({ browser }) => {
   await expect.poll(() => page.locator('html').getAttribute('data-theme')).toBeNull();
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('button', { name: 'Sign out' })).toBeVisible();
 });
 
 test('sidebar: search, accordion that compacts on entering a room, room info', async ({ browser }) => {
@@ -121,6 +121,41 @@ test('sidebar: search, accordion that compacts on entering a room, room info', a
   );
   await createRoom(alice.page, `new-${tag}`, 'private');
   await expect(roomLink(alice.page, `new-${tag}`)).toBeVisible();
+});
+
+test('a long member list does not squeeze the sidebar: every room link stays clickable', async ({
+  browser,
+  request,
+}) => {
+  const alice = await newUser(browser);
+  const tag = unique();
+  const crowdId = await createRoom(alice.page, `crowd-${tag}`, 'public');
+  const rooms = [];
+  for (let i = 0; i < 8; i++) {
+    rooms.push(`r${i}-${tag}`);
+    await createRoom(alice.page, rooms[i]!, 'public');
+  }
+  // 60 members; `request` has its own cookie jar, each sign-up replaces the previous session.
+  for (let i = 0; i < 60; i++) {
+    const name = `${tag}m${i}`;
+    const res = await request.post('/api/auth/register', {
+      data: { email: `${name}@example.com`, username: name, password: 'Secret-pass-1' },
+    });
+    expect(res.status()).toBe(201);
+    expect((await request.post(`/api/rooms/${crowdId}/join`)).ok()).toBe(true);
+  }
+
+  await alice.page.goto(`/chats/${crowdId}`);
+  await expect(alice.page.getByTestId('chat-title')).toContainText(`crowd-${tag}`);
+  await expect(alice.page.getByRole('complementary', { name: 'Members' })).toContainText(`${tag}m59`);
+  // The room list keeps its height (it used to be squeezed to 0 by a long member list), and the
+  // member list still gets room for several rows.
+  const height = (selector: string) => alice.page.locator(selector).evaluate((el) => el.clientHeight);
+  expect(await height('.sidebar-scroll')).toBeGreaterThan(150);
+  expect(await height('.member-list')).toBeGreaterThan(60);
+  // The last room is scrolled into view inside the sidebar and is not covered by anything.
+  await roomLink(alice.page, rooms[7]!).click({ timeout: 5000 });
+  await expect(alice.page.getByTestId('chat-title')).toContainText(rooms[7]!);
 });
 
 test('smart autoscroll: follows new messages at the bottom, not when scrolled up', async ({ browser }) => {

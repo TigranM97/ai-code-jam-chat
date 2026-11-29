@@ -10,6 +10,7 @@ export * from './chat.js';
 export * from './friends.js';
 export * from './presence.js';
 export * from './rooms.js';
+export * from './sessions.js';
 export * from './socket.js';
 
 export const LIMITS = {

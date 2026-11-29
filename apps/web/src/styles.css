@@ -768,7 +768,9 @@ button.icon.composer-tool {
 /* Rooms + contacts: search, accordion sections, actions. Shares the column with the member list,
    so it is capped while a chat is open (entering a room also collapses sections, see Sidebar). */
 .sidebar {
-  flex: 0 1 auto;
+  /* Doesn't shrink below its content (up to the cap): with a long member list, proportional
+     shrinking squeezed it under its own search box and buttons, which then covered the room links. */
+  flex: 0 0 auto;
   padding: 0.6rem 0 0.75rem;
 }
 .side-column:has(.members-panel) .sidebar {
@@ -971,8 +973,8 @@ button.side-section-toggle:hover:not(:disabled) {
   font-weight: 500;
 }
 .members-panel {
-  flex: 1 1 auto;
-  min-height: 12rem;
+  /* Takes what the sidebar leaves; its list scrolls. */
+  flex: 1 1 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1162,6 +1164,17 @@ button.small {
 .catalog-head h2 {
   margin: 0;
   font-size: 1.05rem;
+}
+.sessions-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+.tag.current-session {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent);
 }
 input.search {
   font: inherit;

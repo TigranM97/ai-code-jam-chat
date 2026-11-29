@@ -20,6 +20,7 @@ import { friendRoutes } from './routes/friends.js';
 import { invitationRoutes } from './routes/invitations.js';
 import { moderationRoutes } from './routes/moderation.js';
 import { roomRoutes } from './routes/rooms.js';
+import { sessionRoutes } from './routes/sessions.js';
 import { userBanRoutes } from './routes/user-bans.js';
 
 declare module 'fastify' {
@@ -85,6 +86,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   });
 
   await app.register(authRoutes);
+  await app.register(sessionRoutes);
   await app.register(chatRoutes);
   await app.register(roomRoutes);
   await app.register(invitationRoutes);

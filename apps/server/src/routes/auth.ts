@@ -7,6 +7,7 @@ import { HttpError, parseBody } from '../http.js';
 import { requireAuth } from '../auth/guard.js';
 import { joinGeneral } from '../chat/access.js';
 import { endSessionSockets } from '../realtime/io.js';
+import { sessionsChanged } from './sessions.js';
 
 const userSelect = { id: true, email: true, username: true } as const;
 
@@ -62,6 +63,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (!found || !ok) throw new HttpError(401, 'Invalid email or password');
 
     await startSession(db, req, reply, found.id, body.keepSignedIn);
+    sessionsChanged(app, found.id);
     const { passwordHash: _, ...user } = found;
     return { user };
   });
@@ -71,6 +73,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     if (req.auth) {
       await db.session.deleteMany({ where: { id: req.auth.id } });
       endSessionSockets(app.io, req.auth.id);
+      sessionsChanged(app, req.auth.user.id);
     }
     clearSessionCookie(reply);
     return reply.code(204).send();

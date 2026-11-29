@@ -21,6 +21,8 @@ export type Ack<T> = { ok: true; data: T } | { ok: false; error: string };
 export interface ServerToClientEvents {
   /** The connection's session was ended (sign out, or logged out from the sessions screen). */
   'session:ended': () => void;
+  /** The user's session list changed (a sign-in, sign-out or revoke): refetch GET /api/sessions. */
+  'sessions:changed': () => void;
   /** A new message in a chat this socket is subscribed to. Per chat, emitted in id order. */
   'message:new': (message: MessageDto) => void;
   /** A message's text was edited. Clients also refresh quotes of it in replies. */
