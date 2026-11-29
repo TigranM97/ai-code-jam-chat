@@ -197,6 +197,40 @@ describe('history pagination', () => {
     });
     expect(bad.statusCode).toBe(400);
   });
+
+  it('pages through 10k+ messages with no gaps or repeats, skipping deleted ones', async () => {
+    const sid = await signUp(app, 'alice');
+    const chatId = await generalId(sid);
+    const author = await db.user.findFirstOrThrow();
+    const total = 10_500;
+    await db.$executeRaw`
+      INSERT INTO messages (chat_id, author_id, text, deleted_at)
+      SELECT ${chatId}, ${author.id}, 'm' || g, CASE WHEN g % 97 = 0 THEN now() END
+      FROM generate_series(0, ${total - 1}) g`;
+    const expected = await db.message.count({ where: { chatId, deletedAt: null } });
+
+    const seen: number[] = [];
+    let page = await history(sid, chatId, '?limit=100');
+    for (;;) {
+      seen.unshift(...page.messages.map((m) => m.id));
+      if (!page.hasMore) break;
+      page = await history(sid, chatId, `?before=${page.messages[0]!.id}&limit=100`);
+    }
+    expect(seen).toHaveLength(expected);
+    expect(seen.every((id, i) => i === 0 || id > seen[i - 1]!)).toBe(true);
+
+    // The history query is served by the (chat_id, id) index, not a full scan + sort.
+    await db.$executeRaw`ANALYZE messages`;
+    const plan = await db.$queryRawUnsafe<{ 'QUERY PLAN': string }[]>(
+      `EXPLAIN SELECT id FROM messages WHERE chat_id = $1 AND deleted_at IS NULL AND id < $2
+       ORDER BY id DESC LIMIT 101`,
+      chatId,
+      seen[5000]!,
+    );
+    const text = plan.map((r) => r['QUERY PLAN']).join('\n');
+    expect(text).toMatch(/Index Scan Backward/);
+    expect(text).not.toMatch(/Sort/);
+  });
 });
 
 describe('ChatQueue', () => {

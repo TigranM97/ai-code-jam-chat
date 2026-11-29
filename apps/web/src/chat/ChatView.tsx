@@ -46,6 +46,11 @@ function applyDelete(prev: MessageDto[], id: number): MessageDto[] {
 }
 
 const NEAR_BOTTOM_PX = 48;
+/** Older history is fetched once the user scrolls within this distance of the top. */
+const NEAR_TOP_PX = 400;
+const OLDER_PAGE_SIZE = 100;
+/** Jumping to a quoted message loads at most this many older pages to find it. */
+const JUMP_MAX_PAGES = 50;
 const HIGHLIGHT_MS = 1500;
 
 export function ChatView({ chat }: { chat: ChatSummary }) {
@@ -55,6 +60,11 @@ export function ChatView({ chat }: { chat: ChatSummary }) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const loaded = useRef<MessageDto[]>([]);
   loaded.current = messages;
+  /** Older history exists on the server (null until the first page arrives). */
+  const [hasOlder, setHasOlder] = useState<boolean | null>(null);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const [olderError, setOlderError] = useState(false);
+  const olderInFlight = useRef(false);
 
   const add = useCallback((incoming: MessageDto[]) => {
     setMessages((prev) => mergeMessages(prev, incoming));
@@ -88,7 +98,9 @@ export function ChatView({ chat }: { chat: ChatSummary }) {
         const have = loaded.current;
         if (have.length === 0) {
           const page = await api<HistoryResponse>('GET', base);
-          if (!cancelled) add(page.messages);
+          if (cancelled) return;
+          add(page.messages);
+          setHasOlder(page.hasMore);
         } else {
           // Re-read everything loaded (edits/deletes missed while offline) and catch up on new
           // messages, paging forward.
@@ -101,12 +113,14 @@ export function ChatView({ chat }: { chat: ChatSummary }) {
             if (!page.hasMore || page.messages.length === 0) break;
             after = page.messages.at(-1)!.id;
           }
-          // Keep live messages that arrived after the re-read covered them.
+          // Keep live messages that arrived after the re-read covered them, and older pages
+          // that were loaded meanwhile (scrolling up).
+          const first = have[0]!.id;
           const covered = Math.max(fresh.at(-1)?.id ?? 0, have.at(-1)!.id);
           setMessages((prev) =>
             mergeMessages(
               fresh,
-              prev.filter((m) => m.id > covered),
+              prev.filter((m) => m.id < first || m.id > covered),
             ),
           );
         }
@@ -130,28 +144,109 @@ export function ChatView({ chat }: { chat: ChatSummary }) {
     };
   }, [socket, chat.id, add]);
 
-  // Smart autoscroll: follow new messages only while the user is at the bottom.
   const listRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const forceScroll = useRef(false);
+  /** The first loaded message and its position before older messages were prepended. */
+  const anchor = useRef<{ id: number; top: number } | null>(null);
+  /** A quoted message to scroll to once the older pages holding it are rendered. */
+  const pendingJump = useRef<number | null>(null);
+  const [highlighted, setHighlighted] = useState<number | null>(null);
+
+  const hasOlderRef = useRef(hasOlder);
+  hasOlderRef.current = hasOlder;
+
+  /**
+   * Infinite scroll: fetches older pages (cursor = oldest loaded id). With `until`, keeps going
+   * until that message is loaded (for jumping to a quote). Prepending keeps the view in place.
+   */
+  const loadOlder = useCallback(
+    async (until?: number) => {
+      const first = loaded.current[0];
+      if (olderInFlight.current || !hasOlderRef.current || !first) return;
+      olderInFlight.current = true;
+      setLoadingOlder(true);
+      setOlderError(false);
+      const got: MessageDto[] = [];
+      let before = first.id;
+      let more = true;
+      try {
+        for (let pages = 0; more && pages < (until === undefined ? 1 : JUMP_MAX_PAGES); pages++) {
+          const page = await api<HistoryResponse>(
+            'GET',
+            `/api/chats/${chat.id}/messages?before=${before}&limit=${OLDER_PAGE_SIZE}`,
+          );
+          got.unshift(...page.messages);
+          more = page.hasMore;
+          if (page.messages.length === 0) break;
+          before = page.messages[0]!.id;
+          if (until === undefined || before <= until) break;
+        }
+        const firstEl = document.getElementById(messageDomId(first.id));
+        if (firstEl) anchor.current = { id: first.id, top: firstEl.offsetTop - listRef.current!.scrollTop };
+        if (until !== undefined) pendingJump.current = until;
+        add(got);
+        setHasOlder(more);
+      } catch {
+        setOlderError(true);
+      } finally {
+        olderInFlight.current = false;
+        setLoadingOlder(false);
+      }
+    },
+    [chat.id, add],
+  );
+
+  const maybeLoadOlder = useCallback(() => {
+    const el = listRef.current;
+    if (el && el.scrollTop < NEAR_TOP_PX && !olderError) void loadOlder();
+  }, [loadOlder, olderError]);
+
   const onScroll = () => {
     const el = listRef.current;
-    if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
-  };
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (el && (atBottom.current || forceScroll.current)) el.scrollTop = el.scrollHeight;
-    forceScroll.current = false;
-  }, [messages]);
-
-  // Clicking a quote jumps to the original message and flashes it.
-  const [highlighted, setHighlighted] = useState<number | null>(null);
-  const jumpTo = useCallback((id: number) => {
-    const el = document.getElementById(messageDomId(id));
     if (!el) return;
+    atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_BOTTOM_PX;
+    maybeLoadOlder();
+  };
+
+  const scrollToMessage = useCallback((id: number) => {
+    const el = document.getElementById(messageDomId(id));
+    if (!el) return false;
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     setHighlighted(id);
+    return true;
   }, []);
+
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const a = anchor.current;
+    anchor.current = null;
+    const anchorEl = a && document.getElementById(messageDomId(a.id));
+    if (anchorEl) {
+      // Older messages were prepended: keep the previously first message where it was.
+      el.scrollTop = anchorEl.offsetTop - a.top;
+    } else if (atBottom.current || forceScroll.current) {
+      // Smart autoscroll: follow new messages only while the user is at the bottom.
+      el.scrollTop = el.scrollHeight;
+    }
+    forceScroll.current = false;
+    const jump = pendingJump.current;
+    pendingJump.current = null;
+    if (jump !== null) scrollToMessage(jump);
+    // A short first page (or a fast fling to the top) still needs the next page.
+    maybeLoadOlder();
+  }, [messages, maybeLoadOlder, scrollToMessage]);
+
+  // Clicking a quote jumps to the original message (loading older pages if needed) and flashes it.
+  const jumpTo = useCallback(
+    (id: number) => {
+      if (scrollToMessage(id)) return;
+      const first = loaded.current[0];
+      if (first && id < first.id) void loadOlder(id);
+    },
+    [loadOlder, scrollToMessage],
+  );
   useEffect(() => {
     if (highlighted === null) return;
     const t = setTimeout(() => setHighlighted(null), HIGHLIGHT_MS);
@@ -226,6 +321,23 @@ export function ChatView({ chat }: { chat: ChatSummary }) {
           </p>
         )}
         {messages.length === 0 && !loadError && <p className="muted empty">No messages yet. Say hello 👋</p>}
+        {messages.length > 0 && (
+          // Fixed-height slot, so showing "Loading…" doesn't push the messages down.
+          <div className="history-edge" data-testid="history-edge">
+            {olderError ? (
+              <>
+                <span className="form-error-text">Could not load older messages.</span>
+                <button type="button" className="secondary small" onClick={() => void loadOlder()}>
+                  Retry
+                </button>
+              </>
+            ) : loadingOlder ? (
+              <span role="status">Loading older messages…</span>
+            ) : hasOlder === false ? (
+              <span>Beginning of the conversation</span>
+            ) : null}
+          </div>
+        )}
         {messages.map((m) => {
           const mine = m.author !== null && m.author.id === me?.id;
           return (

@@ -279,9 +279,12 @@ button.icon:hover:not(:disabled) {
   font-size: 1.05rem;
 }
 .messages {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  /* ChatView keeps the view in place itself when older history is prepended. */
+  overflow-anchor: none;
   padding: 0.75rem 1.25rem;
   display: flex;
   flex-direction: column;
@@ -289,6 +292,19 @@ button.icon:hover:not(:disabled) {
 }
 .messages .empty {
   margin: auto;
+}
+.history-edge {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  min-height: 2.25rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.form-error-text {
+  color: var(--danger);
 }
 .message {
   position: relative;
