@@ -22,7 +22,8 @@ interface TabProps {
   isOwner: boolean;
   busy: boolean;
   act: (a: ModerationAction) => void;
-  onBan: (m: ChatMember) => void;
+  /** Asks to ban `m`; "remove" is the same action (§2.4.8: removal is a ban), worded as removal. */
+  onBan: (m: ChatMember, mode?: 'ban' | 'remove') => void;
 }
 
 /**
@@ -47,11 +48,18 @@ export function ManageRoomDialog({
   const isOwner = chat.role === 'owner';
   const moderate = useModerate(chat.id);
   /** Ban waiting for confirmation (removing a member = banning them, §2.4.8). */
-  const [confirmBan, setConfirmBan] = useState<ChatMember | null>(null);
+  const [confirmBan, setConfirmBan] = useState<(ChatMember & { mode: 'ban' | 'remove' }) | null>(null);
   const act = (a: ModerationAction) => moderate.mutate(a, { onSuccess: () => setConfirmBan(null) });
   const busy = moderate.isPending;
   const error = moderate.error ? errorsFrom(moderate.error).form : null;
-  const props: TabProps = { members, me, isOwner, busy, act, onBan: setConfirmBan };
+  const props: TabProps = {
+    members,
+    me,
+    isOwner,
+    busy,
+    act,
+    onBan: (m, mode = 'ban') => setConfirmBan({ ...m, mode }),
+  };
 
   let body: ReactNode;
   switch (tab) {
@@ -110,10 +118,17 @@ export function ManageRoomDialog({
       <div className="tab-panel" role="tabpanel" id={`${ids}-panel`} aria-labelledby={`${ids}-${tab}`}>
         {confirmBan && (
           <div className="confirm-bar">
-            <span>
-              Ban <strong>{confirmBan.username}</strong>? They are removed from the room, lose access to its
-              messages and can’t rejoin until unbanned.
-            </span>
+            {confirmBan.mode === 'remove' ? (
+              <span>
+                Remove <strong>{confirmBan.username}</strong> from the room? Removal counts as a ban: they
+                lose access to its messages and files and can’t rejoin until unbanned.
+              </span>
+            ) : (
+              <span>
+                Ban <strong>{confirmBan.username}</strong>? They are removed from the room, lose access to its
+                messages and can’t rejoin until unbanned.
+              </span>
+            )}
             <div className="modal-actions">
               <button type="button" className="secondary small" onClick={() => setConfirmBan(null)}>
                 Cancel
@@ -124,7 +139,7 @@ export function ManageRoomDialog({
                 disabled={busy}
                 onClick={() => act({ kind: 'ban', userId: confirmBan.id })}
               >
-                Ban user
+                {confirmBan.mode === 'remove' ? 'Remove from room' : 'Ban user'}
               </button>
             </div>
           </div>
@@ -211,6 +226,16 @@ function MembersTab({ members, me, isOwner, busy, act, onBan }: TabProps) {
                       onClick={() => onBan(m)}
                     >
                       Ban
+                    </button>
+                  )}
+                  {canBan(m) && m.role === 'member' && (
+                    <button
+                      type="button"
+                      className="secondary small danger-text"
+                      disabled={busy}
+                      onClick={() => onBan(m, 'remove')}
+                    >
+                      Remove from room
                     </button>
                   )}
                 </td>

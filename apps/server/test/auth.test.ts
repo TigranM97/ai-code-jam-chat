@@ -68,6 +68,25 @@ describe('POST /api/auth/register', () => {
     expect(res.json<ApiError>().fields).toEqual({ username: 'Username is already taken' });
   });
 
+  it('lets only one of two racing sign-ups that differ in case through', async () => {
+    for (let round = 0; round < 5; round++) {
+      await resetDb(db);
+      const results = await Promise.all([
+        register({ ...alice, email: 'one@example.com', username: 'Bob' }),
+        register({ ...alice, email: 'two@example.com', username: 'bob' }),
+      ]);
+      expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+      expect(await db.user.count()).toBe(1);
+    }
+  });
+
+  it('the database itself refuses a username that differs only in case', async () => {
+    await register();
+    await expect(
+      db.user.create({ data: { email: 'x@example.com', username: 'ALICE', passwordHash: 'x' } }),
+    ).rejects.toThrow();
+  });
+
   it('validates input', async () => {
     const res = await register({ email: 'nope', username: 'a b', password: 'short' });
     expect(res.statusCode).toBe(400);

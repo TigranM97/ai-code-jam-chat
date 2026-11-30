@@ -27,7 +27,7 @@ async function acceptInvitation(page: Page, chatId: number) {
 const memberRow = (dialog: ReturnType<Page['getByRole']>, username: string) =>
   dialog.getByTestId('manage-member').and(dialog.locator(`[data-username="${username}"]`));
 
-test('manage room: invite, admins, ban/unban, settings, delete', async ({ browser }) => {
+test('manage room: invite, admins, ban/unban, remove, settings, delete', async ({ browser }) => {
   const alice = await newUser(browser);
   const bob = await newUser(browser);
   const carol = await newUser(browser);
@@ -59,6 +59,9 @@ test('manage room: invite, admins, ban/unban, settings, delete', async ({ browse
   await dialog.getByLabel('Search member').fill('');
   await memberRow(dialog, bob.name).getByRole('button', { name: 'Make admin' }).click();
   await expect(memberRow(dialog, bob.name)).toContainText('Admin');
+  // "Remove from room" is offered for members only (admins are demoted first).
+  await expect(memberRow(dialog, carol.name).getByRole('button', { name: 'Remove from room' })).toBeVisible();
+  await expect(memberRow(dialog, bob.name).getByRole('button', { name: 'Remove from room' })).toHaveCount(0);
   await dialog.getByRole('tab', { name: 'Admins' }).click();
   await expect(dialog.getByTestId('manage-admins')).toContainText('owner, cannot lose admin rights');
   await expect(dialog.getByTestId('manage-admins').locator(`[data-username="${bob.name}"]`)).toBeVisible();
@@ -94,11 +97,22 @@ test('manage room: invite, admins, ban/unban, settings, delete', async ({ browse
   await expect(bobDialog).toBeHidden();
   await expect(bob.page.getByRole('button', { name: 'Manage room' })).toHaveCount(0);
 
-  // Settings tab: delete the room. Alice lands in general without a notice; Bob is moved out.
+  // Members tab: removing Bob (now a member) is a ban (§2.4.8): he is moved out and listed as banned.
+  await dialog.getByRole('tab', { name: 'Members' }).click();
+  await memberRow(dialog, bob.name).getByRole('button', { name: 'Remove from room' }).click();
+  await expect(dialog.getByText('Removal counts as a ban')).toBeVisible();
+  await dialog.locator('.confirm-bar').getByRole('button', { name: 'Remove from room' }).click();
+  await expect(memberRow(dialog, bob.name)).toHaveCount(0);
+  await expect(bob.page.getByTestId('notice')).toContainText('no longer have access');
+  await dialog.getByRole('tab', { name: 'Banned users' }).click();
+  await expect(
+    dialog.getByTestId('manage-ban').and(dialog.locator(`[data-username="${bob.name}"]`)),
+  ).toContainText(alice.name);
+
+  // Settings tab: delete the room. Alice lands in general without a notice.
   await dialog.getByRole('tab', { name: 'Settings' }).click();
   await dialog.getByRole('button', { name: 'Delete room' }).click();
   await dialog.getByRole('button', { name: 'Delete permanently' }).click();
   await expect(alice.page.getByTestId('chat-title')).toContainText('general');
   await expect(alice.page.getByTestId('notice')).toHaveCount(0);
-  await expect(bob.page.getByTestId('notice')).toContainText('no longer have access');
 });
