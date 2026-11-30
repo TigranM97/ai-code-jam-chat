@@ -7,6 +7,7 @@ import {
   invitationsChanged,
   membersChanged,
   rooms,
+  userSignedOut,
 } from '../realtime/io.js';
 import { deleteRoom } from './membership.js';
 
@@ -26,6 +27,7 @@ export async function deleteAccount(app: FastifyInstance, userId: number): Promi
   const sessions = await db.session.findMany({ where: { userId }, select: { id: true } });
   await db.session.deleteMany({ where: { userId } });
   for (const s of sessions) endSessionSockets(io, s.id);
+  userSignedOut(io, userId);
 
   for (let attempt = 1; ; attempt++) {
     const owned = await db.chat.findMany({ where: { ownerId: userId }, select: { id: true } });

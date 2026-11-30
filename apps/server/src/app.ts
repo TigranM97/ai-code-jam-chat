@@ -24,6 +24,9 @@ import { moderationRoutes } from './routes/moderation.js';
 import { roomRoutes } from './routes/rooms.js';
 import { sessionRoutes } from './routes/sessions.js';
 import { userBanRoutes } from './routes/user-bans.js';
+import { adminRoutes, parseAdmins } from './routes/admin.js';
+import type { XmppConfig } from './xmpp/config.js';
+import { XmppServer } from './xmpp/server.js';
 
 declare module 'fastify' {
   interface FastifyInstance {
@@ -34,6 +37,10 @@ declare module 'fastify' {
     chatQueue: ChatQueue;
     files: FileStore;
     mailer: Mailer;
+    /** The Jabber/XMPP server (§6); null when disabled. `listen()` it after the HTTP server. */
+    xmpp: XmppServer | null;
+    /** Site admins (ADMIN_USERNAMES): see the XMPP dashboard. */
+    isAdmin(username: string): boolean;
   }
   interface FastifyRequest {
     /** Session + user from the `sid` cookie (API routes only); null when signed out. */
@@ -57,6 +64,10 @@ export interface AppOptions {
   uploadsDir?: string;
   /** Outgoing email (password reset); defaults to SMTP from env, or the log without SMTP_HOST. */
   mailer?: Mailer;
+  /** XMPP settings; omitted or null = no XMPP server. */
+  xmpp?: XmppConfig | null;
+  /** Usernames of site admins (case-insensitive); defaults to ADMIN_USERNAMES. */
+  admins?: string[];
 }
 
 export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
@@ -71,6 +82,13 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   app.decorate('chatQueue', new ChatQueue());
   app.decorate('presence', new PresenceTracker());
   app.decorate('io', attachRealtime(app, app.presence));
+  const admins = opts.admins
+    ? new Set(opts.admins.map((u) => u.toLowerCase()))
+    : parseAdmins(process.env.ADMIN_USERNAMES);
+  app.decorate('isAdmin', (username: string) => admins.has(username.toLowerCase()));
+  const xmpp = opts.xmpp ? new XmppServer(app, opts.xmpp) : null;
+  app.decorate('xmpp', xmpp);
+  if (xmpp) app.addHook('onClose', () => xmpp.close());
 
   app.addHook('onRequest', async (req, reply) => {
     if (!isApiUrl(req.url)) return;
@@ -102,6 +120,7 @@ export async function buildApp(opts: AppOptions): Promise<FastifyInstance> {
   await app.register(userBanRoutes);
   await app.register(dmRoutes);
   await app.register(attachmentRoutes);
+  await app.register(adminRoutes);
 
   app.get('/api/health', async (_req, reply): Promise<HealthResponse> => {
     let db: HealthResponse['db'] = 'ok';

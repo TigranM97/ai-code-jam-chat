@@ -12,15 +12,16 @@ You only need Docker (with Docker Compose v2). From the repo root:
 docker compose up --build
 ```
 
-| What                                  | URL                              |
-| ------------------------------------- | -------------------------------- |
-| Chat app                              | http://localhost:3000            |
-| Mailpit inbox (password-reset emails) | http://localhost:8025            |
-| Health check                          | http://localhost:3000/api/health |
+| What                                  | URL                                   |
+| ------------------------------------- | ------------------------------------- |
+| Chat app                              | http://localhost:3000                 |
+| Mailpit inbox (password-reset emails) | http://localhost:8025                 |
+| Health check                          | http://localhost:3000/api/health      |
+| Jabber/XMPP clients                   | localhost:5222 (domain `a.chat.test`) |
 
 The first build takes a few minutes. On start the app applies database migrations, so an empty database is ready at once. Data lives in Docker volumes (`db-data` for Postgres, `uploads` for files) and survives `docker compose down`; `docker compose down -v` wipes it.
 
-Ports used on the host: **3000** (app), **5433** (Postgres, not 5432, so it doesn't clash with a local install), **8025** (Mailpit inbox), **127.0.0.1:1025** (Mailpit SMTP, for local development). If one is taken, stop whatever uses it or change the left side of the mapping in `docker-compose.yml`.
+Ports used on the host: **3000** (app), **5222** (XMPP clients), **5433** (Postgres, not 5432, so it doesn't clash with a local install), **8025** (Mailpit inbox), **127.0.0.1:1025** (Mailpit SMTP, for local development). If one is taken, stop whatever uses it or change the left side of the mapping in `docker-compose.yml`.
 
 ### First steps
 
@@ -38,6 +39,7 @@ Ports used on the host: **3000** (app), **5433** (Postgres, not 5432, so it does
 - **Messages**: multiline, emoji picker, up to 3 KB, reply with quote, edit ("edited" mark), delete (admins can delete any message in their room); everything live. Infinite scroll through history (checked with 10,000+ messages) with smart autoscroll.
 - **Files and images**: attach via the 📎 button or paste; optional comment; images up to 3 MB shown inline, other files up to 20 MB. Downloads check membership on every request, so access ends when you leave or are banned.
 - **Presence and unread**: online / AFK (all tabs idle > 60 s) / offline across multiple tabs, propagated in under 2 s; unread badges per room and contact, synced across tabs.
+- **Jabber / XMPP**: sign in from any Jabber client (Gajim, Pidgin, Conversations…) with your chat account; your friends are the roster, presence is shared with the web app, and messages to a friend land in the same DM the web app shows (both ways). Two servers federate over XMPP server-to-server links; admins get a connection dashboard with federation traffic statistics. See [Jabber / XMPP](#jabber--xmpp).
 - **UI**: top menu, chat in the centre, right column with search, accordion of rooms and contacts, room info and members; light / dark / system theme; toasts and a connection-lost indicator.
 
 Where the requirements are silent we made a call; each one is listed under **Assumptions** in [PLAN.md](PLAN.md).
@@ -58,22 +60,62 @@ Where the requirements are silent we made a call; each one is listed under **Ass
 - **History** uses bigint message ids and cursor pagination on a `(chat_id, id)` index.
 - **Presence** is kept in memory per socket; a 1 s sweeper turns idle users AFK.
 
+## Jabber / XMPP
+
+The server also speaks XMPP (RFC 6120/6121), so ordinary Jabber clients can chat with web users. It is built into the Node server (the xmpp.js libraries parse the XML stream; `apps/server/src/xmpp/`), so XMPP users _are_ app users and the same access rules apply.
+
+**Connect a client** (e.g. Gajim: _Add account → Sign in_, then _Advanced → Connection → custom host/port_):
+
+| Setting  | Value                                                                   |
+| -------- | ----------------------------------------------------------------------- |
+| JID      | `<your username>@a.chat.test` (lower case)                              |
+| Password | your chat password                                                      |
+| Server   | `localhost`, port `5222`                                                |
+| TLS      | STARTTLS with a self-signed certificate: accept it when the client asks |
+
+What works: sign-in with the app password (SASL PLAIN after STARTTLS); the roster is your friends list (pushed live when friends change); presence both ways (an XMPP client counts like a browser tab: available → online, away/xa/dnd → AFK); chat messages to a friend are stored in your DM with them and appear in the web app, and web messages reach your XMPP clients; a frozen DM (ban, ended friendship) refuses messages with an error; message carbons (XEP-0280), ping, disco, typing notifications between XMPP clients. Changing the password or deleting the account disconnects XMPP clients. Not supported: rooms (MUC) — rooms stay in the web app; adding contacts from the client (send friend requests in the web app); message history on the client (MAM).
+
+**Federation.** A second server can be started next to the first:
+
+```sh
+docker compose --profile federation up --build
+```
+
+This adds server **B** (`b.chat.test`, web http://localhost:3001, XMPP clients on port **5223**, its own database). `alice@a.chat.test` and `carol@b.chat.test` can then message each other from their Jabber clients. Servers find each other through `XMPP_PEERS` and prove their domain with dialback (XEP-0220). Federated messages are delivered to the recipient's connected XMPP clients (they are not stored in the web DMs, since the other user has no account here); a message to a remote user who isn't connected comes back as an error.
+
+**Admin dashboard.** Users listed in `ADMIN_USERNAMES` (Compose sets `admin`: register a user called `admin`) get **Profile ▾ → XMPP admin**: connected clients (JID, IP, TLS, presence, traffic), server-to-server links, per-server federation statistics (messages in/out, undeliverable, dialback results) and a chart of federation messages per minute for the last 30 minutes. It refreshes every 2 s.
+
+**Federation load test** (both servers running with the profile above):
+
+```sh
+npm run load:xmpp -- --clients 50 --rate 20 --duration 30
+```
+
+Registers `xa1…xaN` on A and `xb1…xbN` on B, signs all of them in over XMPP, then sends messages between pairs (`xaN` ↔ `xbN`) in both directions and measures delivery latency; exits 1 on any lost or erroring message or a delivery over 3 s.
+
 ## Configuration
 
 Environment variables of the server (Docker Compose sets them for you):
 
-| Variable        | Default                      | Meaning                                                                   |
-| --------------- | ---------------------------- | ------------------------------------------------------------------------- |
-| `DATABASE_URL`  | (required)                   | PostgreSQL connection string                                              |
-| `PORT` / `HOST` | `3000` / `0.0.0.0`           | Listen address                                                            |
-| `UPLOADS_DIR`   | `apps/server/data/uploads`   | Where attachment files are stored                                         |
-| `SMTP_HOST`     | (unset)                      | SMTP server for reset emails; unset → the email is written to the log     |
-| `SMTP_PORT`     | `1025`                       | SMTP port                                                                 |
-| `SMTP_FROM`     | `Chat <no-reply@chat.local>` | Sender address                                                            |
-| `APP_URL`       | `http://localhost:$PORT`     | Base URL for links in emails (never taken from request headers)           |
-| `COOKIE_SECURE` | (unset)                      | `true` adds `Secure` to the session cookie (set it when served via HTTPS) |
-| `WEB_DIST`      | `apps/web/dist`              | Built web app to serve                                                    |
-| `LOG_LEVEL`     | `info`                       | Pino log level                                                            |
+| Variable                          | Default                      | Meaning                                                                                    |
+| --------------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                    | (required)                   | PostgreSQL connection string                                                               |
+| `PORT` / `HOST`                   | `3000` / `0.0.0.0`           | Listen address                                                                             |
+| `UPLOADS_DIR`                     | `apps/server/data/uploads`   | Where attachment files are stored                                                          |
+| `SMTP_HOST`                       | (unset)                      | SMTP server for reset emails; unset → the email is written to the log                      |
+| `SMTP_PORT`                       | `1025`                       | SMTP port                                                                                  |
+| `SMTP_FROM`                       | `Chat <no-reply@chat.local>` | Sender address                                                                             |
+| `APP_URL`                         | `http://localhost:$PORT`     | Base URL for links in emails (never taken from request headers)                            |
+| `COOKIE_SECURE`                   | (unset)                      | `true` adds `Secure` to the session cookie (set it when served via HTTPS)                  |
+| `WEB_DIST`                        | `apps/web/dist`              | Built web app to serve                                                                     |
+| `LOG_LEVEL`                       | `info`                       | Pino log level                                                                             |
+| `ADMIN_USERNAMES`                 | (unset)                      | Comma-separated usernames of site admins (XMPP dashboard)                                  |
+| `XMPP_ENABLED`                    | `true`                       | `false` turns the XMPP server off                                                          |
+| `XMPP_DOMAIN`                     | `localhost`                  | XMPP domain: users are `<username>@<domain>`                                               |
+| `XMPP_C2S_PORT` / `XMPP_S2S_PORT` | `5222` / `5269`              | Client and server-to-server ports; `XMPP_S2S_PORT=off` disables federation                 |
+| `XMPP_TLS`                        | `optional`                   | STARTTLS for clients: `optional`, `required` or `off` (self-signed certificate)            |
+| `XMPP_PEERS`                      | (unset)                      | Where other servers are: `b.chat.test=app-b:5269,...`; others are tried at `<domain>:5269` |
+| `XMPP_DIALBACK_SECRET`            | (random)                     | Secret for dialback keys                                                                   |
 
 ## Local development
 
@@ -99,6 +141,7 @@ Password-reset emails go to Mailpit (SMTP on `localhost:1025`, inbox on http://l
 | `npm test`                              | Server integration tests (Vitest) against the `chat_test` database              |
 | `npm run e2e`                           | Playwright E2E against a production build on :3100 with the `chat_e2e` database |
 | `npm run load -- [options]`             | Load test against a running server (see below)                                  |
+| `npm run load:xmpp -- [options]`        | XMPP federation load test (see [Jabber / XMPP](#jabber--xmpp))                  |
 | `npm run typecheck` / `lint` / `format` | Type check, ESLint, Prettier                                                    |
 
 ### Tests

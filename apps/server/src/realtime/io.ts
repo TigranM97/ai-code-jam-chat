@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import type { FastifyInstance } from 'fastify';
 import { Server, type Socket } from 'socket.io';
 import type { z } from 'zod';
@@ -43,6 +44,32 @@ export type AppSocket = Socket<ClientToServerEvents, ServerToClientEvents, Inter
 const CHAT_ROOM_PREFIX = 'chat:';
 
 /**
+ * In-process events for other transports (the XMPP server) that mirror what web clients get.
+ * `contacts`: users whose friends/requests/bans changed; `signedOut`: a user's password changed or
+ * the account was deleted, so their non-web connections must end too.
+ */
+export interface RealtimeEvents {
+  message: [m: MessageDto];
+  presence: [change: PresenceUpdate];
+  contacts: [userIds: number[]];
+  signedOut: [userId: number];
+}
+
+export interface RealtimeHub {
+  events: EventEmitter<RealtimeEvents>;
+  /** Sends a presence change to the user's chats (plus `extraChatIds`) and friends. */
+  announce: (change: PresenceUpdate | null, extraChatIds?: number[]) => void;
+}
+const hubs = new WeakMap<Io, RealtimeHub>();
+
+/** The event hub of a Socket.IO server created by `attachRealtime`. */
+export function realtimeHub(io: Io): RealtimeHub {
+  const hub = hubs.get(io);
+  if (!hub) throw new Error('realtime hub missing');
+  return hub;
+}
+
+/**
  * Socket.IO room names. Every socket joins its user's and session's room, one per chat, and
  * `presence:<friendId>` for each friend (a user's presence changes go to that room too).
  */
@@ -81,6 +108,12 @@ function contactChanged(io: Io, a: number, b: number): void {
 /** Tells users their friends / friend requests changed. */
 export function friendsChanged(io: Io, ...userIds: number[]): void {
   io.to(userIds.map(rooms.user)).emit('friends:changed');
+  hubs.get(io)?.events.emit('contacts', userIds);
+}
+
+/** A user's password changed or the account is gone: their non-web connections end too. */
+export function userSignedOut(io: Io, userId: number): void {
+  hubs.get(io)?.events.emit('signedOut', userId);
 }
 
 /** Subscribes all of a user's sockets to a chat they just joined and tells them to refresh. */
@@ -109,6 +142,7 @@ export function userChatsChanged(io: Io, userId: number): void {
 /** Broadcasts a newly stored message to everyone in its chat. */
 export function messageCreated(io: Io, m: MessageDto): void {
   io.to(rooms.chat(m.chatId)).emit('message:new', m);
+  hubs.get(io)?.events.emit('message', m);
 }
 
 /** Tells every member of a chat that its settings changed. */
@@ -145,11 +179,18 @@ export function attachRealtime(app: FastifyInstance, presence: PresenceTracker):
     }
     return [...out];
   };
-  const announce = (change: PresenceUpdate | null) => {
+  const events = new EventEmitter<RealtimeEvents>();
+  const announce = (change: PresenceUpdate | null, extraChatIds: number[] = []) => {
     if (!change) return;
-    const targets = [...chatChannelsOf(change.userId), rooms.presence(change.userId)];
-    io.to(targets).emit('presence:update', change);
+    const targets = new Set([
+      ...chatChannelsOf(change.userId),
+      ...extraChatIds.map(rooms.chat),
+      rooms.presence(change.userId),
+    ]);
+    io.to([...targets]).emit('presence:update', change);
+    events.emit('presence', change);
   };
+  hubs.set(io, { events, announce });
   const sweeper = setInterval(() => {
     for (const change of presence.sweep(Date.now())) announce(change);
   }, PRESENCE_SWEEP_MS);

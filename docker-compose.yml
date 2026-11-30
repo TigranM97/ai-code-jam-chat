@@ -1,16 +1,31 @@
+# `docker compose up`                        → server A: web on :3000, XMPP clients on :5222
+# `docker compose --profile federation up`   → also server B: web on :3001, XMPP clients on :5223;
+#                                               A (a.chat.test) and B (b.chat.test) federate over S2S
+x-app-env: &app-env
+  LOG_LEVEL: info
+  PORT: '3000'
+  UPLOADS_DIR: /data/uploads
+  SMTP_HOST: mailpit
+  SMTP_PORT: '1025'
+  # Users with these usernames see the XMPP dashboard (Profile menu → XMPP admin).
+  ADMIN_USERNAMES: admin
+  XMPP_C2S_PORT: '5222'
+  XMPP_S2S_PORT: '5269'
+  XMPP_TLS: optional
+
 services:
   app:
     build: .
     environment:
+      <<: *app-env
       DATABASE_URL: postgresql://chat:chat@db:5432/chat
-      PORT: '3000'
-      LOG_LEVEL: info
-      UPLOADS_DIR: /data/uploads
-      SMTP_HOST: mailpit
-      SMTP_PORT: '1025'
       APP_URL: http://localhost:3000
+      XMPP_DOMAIN: a.chat.test
+      # Where to find other servers' S2S port (only reachable with the federation profile).
+      XMPP_PEERS: b.chat.test=app-b:5269
     ports:
       - '3000:3000'
+      - '5222:5222' # XMPP clients (Gajim, Pidgin, ...): alice@a.chat.test, server localhost:5222
     volumes:
       - uploads:/data/uploads
     depends_on:
@@ -42,6 +57,46 @@ services:
       - '8025:8025' # web inbox + API
       - '127.0.0.1:1025:1025' # SMTP, for local dev and E2E outside Docker (localhost only)
 
+  # --- second server for XMPP federation (profile "federation") ---------------------------------
+
+  app-b:
+    build: .
+    profiles: [federation]
+    environment:
+      <<: *app-env
+      DATABASE_URL: postgresql://chat:chat@db-b:5432/chat
+      APP_URL: http://localhost:3001
+      XMPP_DOMAIN: b.chat.test
+      XMPP_PEERS: a.chat.test=app:5269
+    ports:
+      - '3001:3000'
+      - '5223:5222' # XMPP clients of server B: carol@b.chat.test, server localhost:5223
+    volumes:
+      - uploads-b:/data/uploads
+    depends_on:
+      db-b:
+        condition: service_healthy
+      app:
+        condition: service_started
+    restart: unless-stopped
+
+  db-b:
+    image: postgres:16-alpine
+    profiles: [federation]
+    environment:
+      POSTGRES_USER: chat
+      POSTGRES_PASSWORD: chat
+      POSTGRES_DB: chat
+    volumes:
+      - db-b-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U chat -d chat']
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
 volumes:
   db-data:
   uploads:
+  db-b-data:
+  uploads-b:

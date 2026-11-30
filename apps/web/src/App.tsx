@@ -20,6 +20,7 @@ import { PrivateRooms } from './rooms/PrivateRooms';
 import { Account } from './pages/Account';
 import { ForgotPasswordPage, LoginPage, RegisterPage, ResetPasswordPage } from './pages/AuthPages';
 import { Sessions } from './pages/Sessions';
+import { XmppAdmin } from './pages/XmppAdmin';
 import { ChatView } from './chat/ChatView';
 import { MemberList } from './chat/MemberList';
 import { ProfileMenu } from './ProfileMenu';
@@ -224,6 +225,7 @@ function Home() {
                 <Route path="contacts" element={<Contacts />} />
                 <Route path="sessions" element={<Sessions />} />
                 <Route path="account" element={<Account />} />
+                <Route path="admin/xmpp" element={<XmppAdmin />} />
                 <Route path="chats/:chatId" element={<ChatRoute chats={list} />} />
                 <Route path="*" element={<ChatRoute chats={list} />} />
               </Routes>

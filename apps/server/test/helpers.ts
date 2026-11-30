@@ -10,6 +10,11 @@ import { buildApp } from '../src/app.js';
 import { createDb, type Db } from '../src/db.js';
 import type { MailMessage, Mailer } from '../src/mail/mailer.js';
 import { testDatabaseUrl } from './prepare-db.js';
+import { client as xmppJsClient, type Client as XmppClient } from '@xmpp/client';
+import type { Element } from '@xmpp/xml';
+import type { XmppConfig } from '../src/xmpp/config.js';
+
+export type { XmppClient };
 
 /** One Prisma client per test file, pointed at the migrated `chat_test` database. */
 export function createTestDb(): Db {
@@ -103,4 +108,98 @@ export async function connectSocket(url: string, sid: string): Promise<ClientSoc
     s.once('connect_error', reject);
   });
   return s;
+}
+
+// --- XMPP -------------------------------------------------------------------------------------
+
+export const XMPP_PASSWORD = 'Password-123';
+
+/** XMPP settings for tests: random ports on localhost, STARTTLS offered, federation only if `s2s`. */
+export function testXmppConfig(
+  domain: string,
+  opts: { s2s?: boolean; tls?: XmppConfig['tls'] } = {},
+): XmppConfig {
+  return {
+    domain,
+    host: '127.0.0.1',
+    c2sPort: 0,
+    s2sPort: opts.s2s ? 0 : null,
+    tls: opts.tls ?? 'optional',
+    peers: new Map(),
+    dialbackSecret: `secret-${domain}`,
+    maxStanzaBytes: 256 * 1024,
+  };
+}
+
+/** Test app with an XMPP server, both listening; returns the app, HTTP URL and XMPP ports. */
+export async function createXmppTestApp(
+  db: Db,
+  xmpp: XmppConfig,
+  opts: { admins?: string[] } = {},
+): Promise<{ app: FastifyInstance; url: string; c2sPort: number; s2sPort: number | null }> {
+  const uploadsDir = path.join(os.tmpdir(), 'chat-test-uploads', randomUUID());
+  const app = await buildApp({
+    db,
+    webDist: '/nonexistent',
+    uploadsDir,
+    mailer: new CaptureMailer(),
+    xmpp,
+    admins: opts.admins ?? [],
+  });
+  app.addHook('onClose', () => rm(uploadsDir, { recursive: true, force: true }));
+  const url = await listen(app);
+  await app.xmpp!.listen();
+  const { c2sPort, s2sPort } = app.xmpp!.ports();
+  return { app, url, c2sPort, s2sPort };
+}
+
+/**
+ * Signs in an XMPP client over TCP with STARTTLS (no reconnects); `stop()` it in afterEach.
+ * xmpp.js (like real clients) won't send a PLAIN password unencrypted, and the test server's
+ * certificate is self-signed, so certificate checks are off in the test process.
+ */
+export async function xmppClient(
+  port: number,
+  domain: string,
+  username: string,
+  opts: { password?: string; resource?: string } = {},
+): Promise<XmppClient> {
+  process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
+  const c = xmppJsClient({
+    service: `xmpp://127.0.0.1:${port}`,
+    domain,
+    username,
+    password: opts.password ?? XMPP_PASSWORD,
+    ...(opts.resource ? { resource: opts.resource } : {}),
+  });
+  c.on('error', () => undefined);
+  c.reconnect.stop();
+  try {
+    await c.start();
+  } catch (err) {
+    await c.stop().catch(() => undefined);
+    throw err;
+  }
+  return c;
+}
+
+/** Resolves with the next stanza `c` receives that matches `pred`. */
+export function nextStanza(
+  c: XmppClient,
+  pred: (el: Element) => boolean,
+  timeoutMs = 3_000,
+): Promise<Element> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      c.off('stanza', on);
+      reject(new Error('no matching stanza'));
+    }, timeoutMs);
+    const on = (el: Element) => {
+      if (!pred(el)) return;
+      clearTimeout(timer);
+      c.off('stanza', on);
+      resolve(el);
+    };
+    c.on('stanza', on);
+  });
 }

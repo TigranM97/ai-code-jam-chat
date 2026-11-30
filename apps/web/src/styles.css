@@ -1786,3 +1786,141 @@ button.secondary.danger-text:hover:not(:disabled) {
     animation: none !important;
   }
 }
+
+/* ---------- XMPP admin dashboard ---------- */
+/* Chart series: categorical slots 1 (blue) and 2 (orange), stepped per theme. */
+:root {
+  --series-in: #257de0;
+  --series-out: #f47230;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --series-in: #338ced;
+    --series-out: #e76624;
+  }
+}
+:root[data-theme='dark'] {
+  --series-in: #338ced;
+  --series-out: #e76624;
+}
+.page-card.xmpp-admin {
+  max-width: 72rem;
+}
+.xmpp-admin h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+.xmpp-admin code {
+  font-size: 0.85em;
+  padding: 0.05rem 0.3rem;
+  background: var(--surface-2);
+  border-radius: 4px;
+}
+.small-text {
+  font-size: 0.8rem;
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  gap: 0.6rem;
+}
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.65rem 0.8rem;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.stat-label {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.stat-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.stat-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+.xmpp-admin .manage-table td {
+  font-variant-numeric: tabular-nums;
+}
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-bottom: 0.35rem;
+}
+.swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-right: 0.25rem;
+  border-radius: 3px;
+  vertical-align: -1px;
+}
+.swatch.series-in {
+  background: var(--series-in);
+}
+.swatch.series-out {
+  background: var(--series-out);
+}
+.chart-box {
+  position: relative;
+}
+.traffic-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.traffic-chart path.series-in {
+  fill: var(--series-in);
+}
+.traffic-chart path.series-out {
+  fill: var(--series-out);
+}
+.traffic-chart .grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+.traffic-chart .axis {
+  fill: var(--text-muted);
+  font-size: 10px;
+}
+.traffic-chart .hit {
+  fill: transparent;
+}
+.traffic-chart .crosshair {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  pointer-events: none;
+}
+.chart-tooltip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.chart-table summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 0.35rem;
+}

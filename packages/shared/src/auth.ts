@@ -108,6 +108,8 @@ export interface CurrentUser {
   id: number;
   email: string;
   username: string;
+  /** Site admin (ADMIN_USERNAMES on the server): sees the XMPP dashboard. Set by /api/auth/*. */
+  isAdmin?: boolean;
 }
 
 /** Response of POST /api/auth/register, POST /api/auth/login, GET /api/auth/me */

@@ -51,7 +51,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     await joinGeneral(db, user.id);
     await startSession(db, req, reply, user.id, false);
     reply.code(201);
-    return { user };
+    return { user: { ...user, isAdmin: app.isAdmin(user.username) } };
   });
 
   app.post('/api/auth/login', async (req, reply): Promise<AuthResponse> => {
@@ -66,7 +66,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     await startSession(db, req, reply, found.id, body.keepSignedIn);
     sessionsChanged(app, found.id);
     const { passwordHash: _, ...user } = found;
-    return { user };
+    return { user: { ...user, isAdmin: app.isAdmin(user.username) } };
   });
 
   // Signs out the current browser session only; other sessions stay valid (§2.1.3).
@@ -94,6 +94,7 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/api/auth/me', { preHandler: requireAuth }, async (req): Promise<AuthResponse> => {
-    return { user: req.auth!.user };
+    const { user } = req.auth!;
+    return { user: { ...user, isAdmin: app.isAdmin(user.username) } };
   });
 }

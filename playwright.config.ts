@@ -18,7 +18,14 @@ export default defineConfig({
     // Builds web + server, resets the e2e database, starts the production bundle.
     command: 'npm run build && npx tsx e2e/serve.ts',
     url: `http://localhost:${PORT}/api/health`,
-    env: { PORT: String(PORT) },
+    // XMPP on its own ports, so it doesn't clash with a running dev server or container.
+    env: {
+      PORT: String(PORT),
+      XMPP_DOMAIN: 'e2e.test',
+      XMPP_C2S_PORT: '5322',
+      XMPP_S2S_PORT: 'off',
+      ADMIN_USERNAMES: 'e2e_admin',
+    },
     reuseExistingServer: false,
     timeout: 120_000,
     stdout: 'pipe',

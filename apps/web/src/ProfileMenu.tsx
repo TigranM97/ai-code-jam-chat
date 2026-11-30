@@ -61,6 +61,11 @@ export function ProfileMenu() {
           <Link to="/sessions" className="profile-item" onClick={() => setOpen(false)}>
             Active sessions
           </Link>
+          {user?.isAdmin && (
+            <Link to="/admin/xmpp" className="profile-item" onClick={() => setOpen(false)}>
+              XMPP admin
+            </Link>
+          )}
         </div>
       )}
     </div>

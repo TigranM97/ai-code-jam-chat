@@ -13,7 +13,7 @@ import { clearSessionCookie, hashToken } from '../auth/sessions.js';
 import type { Db } from '../db.js';
 import { HttpError, parseBody } from '../http.js';
 import { appUrl } from '../mail/mailer.js';
-import { endSessionSockets } from '../realtime/io.js';
+import { endSessionSockets, userSignedOut } from '../realtime/io.js';
 import { sessionsChanged } from './sessions.js';
 
 /** A user asking again within this window gets no second email (the first link still works). */
@@ -34,10 +34,14 @@ async function deleteSessions(tx: Tx, userId: number, keepId?: number): Promise<
 export async function passwordRoutes(app: FastifyInstance): Promise<void> {
   const { db } = app;
 
-  /** Signs the ended sessions' tabs out and refreshes the user's sessions lists. */
+  /**
+   * Signs the ended sessions' tabs out and refreshes the user's sessions lists; XMPP connections
+   * (signed in with the old password) end too.
+   */
   function endSessions(userId: number, ids: number[]) {
     for (const id of ids) endSessionSockets(app.io, id);
     if (ids.length) sessionsChanged(app, userId);
+    userSignedOut(app.io, userId);
   }
 
   // Keeps the current session; every other session of the user is signed out.

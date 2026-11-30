@@ -38,7 +38,8 @@ COPY --from=build /app/apps/web/dist apps/web/dist
 RUN mkdir -p /data/uploads && chown -R node:node /data
 USER node
 WORKDIR /app/apps/server
-EXPOSE 3000
+# HTTP, XMPP clients, XMPP federation
+EXPOSE 3000 5222 5269
 
 # Apply pending migrations, then start the server (exec so it receives SIGTERM).
 CMD ["sh", "-c", "npx prisma migrate deploy && exec node --enable-source-maps dist/index.js"]

@@ -12,6 +12,7 @@ export * from './presence.js';
 export * from './rooms.js';
 export * from './sessions.js';
 export * from './socket.js';
+export * from './xmpp.js';
 
 export const LIMITS = {
   messageTextBytes: MESSAGE_TEXT_MAX_BYTES,
